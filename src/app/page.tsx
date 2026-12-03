@@ -31,6 +31,7 @@ export default function Home() {
   const [movements, setMovements] = useState<Row[]>([]);
   const [loads, setLoads] = useState<Row[]>([]);
   const [expenseForm, setExpenseForm] = useState({ camion_id: "", monto: "", metodo_pago: "efectivo", nota: "" });
+  const [inventoryForm, setInventoryForm] = useState({ botellones_llenos: "0", botellones_vacios: "0", botellones_danados: "0" });
   const [clientForm, setClientForm] = useState({ nombre: "", telefono: "", direccion: "", zona: "" });
   const [orderForm, setOrderForm] = useState({ cliente_id: "", producto_id: "", cantidad: "1" });
   const [truckForm, setTruckForm] = useState({ nombre: "", repartidor_nombre: "" });
@@ -55,7 +56,7 @@ export default function Home() {
       supabase.from("cargas_camion").select("id,fecha,camion_id,llenos_cargados").order("fecha", { ascending: false }).limit(100)
     ]);
     for (const result of [c, o, t, pr, inv, mv, ld]) if (result.error) throw result.error;
-    setClients(c.data || []); setOrders(o.data || []); setTrucks(t.data || []); setProducts(pr.data || []); setInventory(inv.data); setMovements(mv.data || []); setLoads(ld.data || []);
+    setClients(c.data || []); setOrders(o.data || []); setTrucks(t.data || []); setProducts(pr.data || []); setInventory(inv.data); if (inv.data) setInventoryForm({ botellones_llenos: String(inv.data.botellones_llenos), botellones_vacios: String(inv.data.botellones_vacios), botellones_danados: String(inv.data.botellones_danados) }); setMovements(mv.data || []); setLoads(ld.data || []);
     setLoading(false);
   }, []);
 
@@ -131,7 +132,7 @@ export default function Home() {
     setBusy(false);
   }
 
-  async function registerExpense(event: FormEvent) {
+  async function saveInventory(event: FormEvent) {\n    event.preventDefault(); if (!inventory) return; setBusy(true); setError(""); setNotice("");\n    const values = { botellones_llenos: Number(inventoryForm.botellones_llenos), botellones_vacios: Number(inventoryForm.botellones_vacios), botellones_danados: Number(inventoryForm.botellones_danados), updated_at: new Date().toISOString() };\n    if (Object.values(values).some((value) => !Number.isFinite(value) || value < 0 || !Number.isInteger(value))) { setError("El inventario debe contener números enteros iguales o mayores que cero."); setBusy(false); return; }\n    const { error: e } = await supabase.from("inventario_bodega").update(values).eq("id", inventory.id);\n    if (e) setError(e.message); else { setNotice("Inventario de bodega actualizado."); await loadData(); }\n    setBusy(false);\n  }\n\n  async function registerExpense(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     const { error: e } = await supabase.rpc("registrar_gasto", { p_camion_id: expenseForm.camion_id, p_monto: Number(expenseForm.monto), p_metodo_pago: expenseForm.metodo_pago, p_nota: expenseForm.nota });
     if (e) setError(e.message);
@@ -274,6 +275,7 @@ export default function Home() {
       })()}
       {tab === "inventario" && <div className="content-grid"><section className="panel"><div className="panel-heading"><div><h3>Inventario de bodega</h3><p>Último registro guardado.</p></div></div>
         <div className="inventory-grid"><div><span>●</span><b>{inventory?.botellones_llenos ?? 0}</b><small>Llenos</small></div><div><span>●</span><b>{inventory?.botellones_vacios ?? 0}</b><small>Vacíos</small></div><div><span>●</span><b>{inventory?.botellones_danados ?? 0}</b><small>Dañados</small></div></div>
+        <form className="form-stack" onSubmit={saveInventory}><label>Botellones llenos<input type="number" min="0" step="1" value={inventoryForm.botellones_llenos} onChange={(e) => setInventoryForm({ ...inventoryForm, botellones_llenos: e.target.value })} /></label><label>Botellones vacíos<input type="number" min="0" step="1" value={inventoryForm.botellones_vacios} onChange={(e) => setInventoryForm({ ...inventoryForm, botellones_vacios: e.target.value })} /></label><label>Botellones dañados<input type="number" min="0" step="1" value={inventoryForm.botellones_danados} onChange={(e) => setInventoryForm({ ...inventoryForm, botellones_danados: e.target.value })} /></label><button className="primary-button" disabled={busy || !inventory}>Guardar inventario inicial</button></form>
       </section><section className="panel"><div className="panel-heading"><div><h3>Precios de productos</h3><p>Actualiza los precios antes de registrar pedidos.</p></div></div>
         {products.map((p) => <div className="price-row" key={p.id}><div><b>{p.nombre}</b><small>{p.requiere_envase ? "Requiere envase" : "No requiere envase"}</small></div><div className="price-edit"><span>$</span><input aria-label={"Precio " + p.nombre} type="number" min="0" step="0.01" defaultValue={p.precio} onBlur={(e) => savePrice(p, e.target.value)} /></div></div>)}
       </section></div>}
