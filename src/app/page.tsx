@@ -29,6 +29,8 @@ export default function Home() {
   const [inventory, setInventory] = useState<Row | null>(null);
   const [clientForm, setClientForm] = useState({ nombre: "", telefono: "", direccion: "", zona: "" });
   const [orderForm, setOrderForm] = useState({ cliente_id: "", producto_id: "", cantidad: "1" });
+  const [truckForm, setTruckForm] = useState({ nombre: "", repartidor_nombre: "" });
+  const [loadForm, setLoadForm] = useState({ camion_id: "", cantidad: "1" });
 
   const loadData = useCallback(async () => {
     const { data: auth } = await supabase.auth.getUser();
@@ -107,6 +109,22 @@ export default function Home() {
     setBusy(false);
   }
 
+  async function addTruck(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    const { error: e } = await supabase.from("camiones").insert(truckForm);
+    if (e) setError(e.message);
+    else { setTruckForm({ nombre: "", repartidor_nombre: "" }); setNotice("Camión registrado."); await loadData(); }
+    setBusy(false);
+  }
+
+  async function loadTruck(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    const { data, error: e } = await supabase.rpc("cargar_camion", { p_camion_id: loadForm.camion_id, p_cantidad: Number(loadForm.cantidad) });
+    if (e) setError(e.message);
+    else { setNotice("Carga registrada: " + data.cantidad_cargada + " botellones. El camión pasó a estado en ruta."); setLoadForm({ camion_id: "", cantidad: "1" }); await loadData(); }
+    setBusy(false);
+  }
+
   async function savePrice(product: Row, value: string) {
     const price = Number(value);
     if (!Number.isFinite(price) || price < 0) return;
@@ -179,9 +197,28 @@ export default function Home() {
         <section className="panel wide-panel"><div className="panel-heading"><div><h3>Clientes y fiados</h3><p>{clients.length} clientes registrados · Deuda acumulada: {money(debtTotal)}</p></div></div>
           {clients.length ? <div className="table-wrap"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Zona</th><th>Saldo pendiente</th><th>Envases prestados</th></tr></thead><tbody>{clients.map((c) => <tr key={c.id}><td><b>{c.nombre}</b><small className="cell-sub">{c.direccion}</small></td><td>{c.telefono}</td><td>{c.zona || "—"}</td><td><span className={Number(c.saldo_pendiente) > 0 ? "debt" : "clear"}>{money(c.saldo_pendiente)}</span></td><td>{c.envases_prestados}</td></tr>)}</tbody></table></div> : <div className="empty-state">Registra el primer cliente para comenzar.</div>}
         </section></div>}
-      {tab === "flota" && <section className="panel"><div className="panel-heading"><div><h3>Camiones y repartidores</h3><p>Estado y carga actual de cada unidad.</p></div></div>
-        {trucks.length ? <div className="truck-grid">{trucks.map((t) => <article className="truck-card" key={t.id}><div className="truck-card-top"><span className="truck-icon">▰</span><span className={"status " + t.estado}>{t.estado.replaceAll("_"," ")}</span></div><h3>{t.nombre}</h3><p>{t.repartidor_nombre || "Sin repartidor asignado"}</p><div className="truck-stats"><div><b>{t.llenos_cargados}</b><small>Llenos</small></div><div><b>{t.vacios_en_camion}</b><small>Vacíos</small></div><div><b>{t.danados_en_camion}</b><small>Dañados</small></div></div></article>)}</div> : <div className="empty-state">No hay camiones creados. La gestión de altas y carga se implementará en el siguiente bloque operativo.</div>}
-      </section>}
+      {tab === "flota" && <div className="content-grid">
+        <div className="stack-column">
+          <section className="panel"><div className="panel-heading"><div><h3>Registrar camión</h3><p>Agrega una unidad a la flota.</p></div></div>
+            <form className="form-stack" onSubmit={addTruck}>
+              <label>Nombre o placa<input required value={truckForm.nombre} onChange={(e) => setTruckForm({ ...truckForm, nombre: e.target.value })} placeholder="Camión 01" /></label>
+              <label>Repartidor<input value={truckForm.repartidor_nombre} onChange={(e) => setTruckForm({ ...truckForm, repartidor_nombre: e.target.value })} placeholder="Nombre del conductor" /></label>
+              <button className="primary-button" disabled={busy}>Guardar camión</button>
+            </form>
+          </section>
+          <section className="panel"><div className="panel-heading"><div><h3>Cargar camión</h3><p>Descuenta los llenos del inventario de bodega.</p></div></div>
+            <form className="form-stack" onSubmit={loadTruck}>
+              <label>Unidad<select required value={loadForm.camion_id} onChange={(e) => setLoadForm({ ...loadForm, camion_id: e.target.value })}><option value="">Seleccionar camión en bodega</option>{trucks.filter((t) => t.estado === "en_bodega").map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select></label>
+              <label>Botellones llenos<input required min="1" type="number" value={loadForm.cantidad} onChange={(e) => setLoadForm({ ...loadForm, cantidad: e.target.value })} /></label>
+              <button className="primary-button" disabled={busy || !trucks.some((t) => t.estado === "en_bodega")}>Confirmar carga</button>
+              <p className="tiny-note">La operación se valida y registra de forma atómica en la base de datos.</p>
+            </form>
+          </section>
+        </div>
+        <section className="panel"><div className="panel-heading"><div><h3>Camiones y repartidores</h3><p>Estado y carga actual de cada unidad.</p></div></div>
+          {trucks.length ? <div className="truck-grid">{trucks.map((t) => <article className="truck-card" key={t.id}><div className="truck-card-top"><span className="truck-icon">▰</span><span className={"status " + t.estado}>{t.estado.replaceAll("_"," ")}</span></div><h3>{t.nombre}</h3><p>{t.repartidor_nombre || "Sin repartidor asignado"}</p><div className="truck-stats"><div><b>{t.llenos_cargados}</b><small>Llenos</small></div><div><b>{t.vacios_en_camion}</b><small>Vacíos</small></div><div><b>{t.danados_en_camion}</b><small>Dañados</small></div></div></article>)}</div> : <div className="empty-state">Registra el primer camión para comenzar a preparar rutas.</div>}
+        </section>
+      </div>}
       {tab === "inventario" && <div className="content-grid"><section className="panel"><div className="panel-heading"><div><h3>Inventario de bodega</h3><p>Último registro guardado.</p></div></div>
         <div className="inventory-grid"><div><span>●</span><b>{inventory?.botellones_llenos ?? 0}</b><small>Llenos</small></div><div><span>●</span><b>{inventory?.botellones_vacios ?? 0}</b><small>Vacíos</small></div><div><span>●</span><b>{inventory?.botellones_danados ?? 0}</b><small>Dañados</small></div></div>
       </section><section className="panel"><div className="panel-heading"><div><h3>Precios de productos</h3><p>Actualiza los precios antes de registrar pedidos.</p></div></div>
