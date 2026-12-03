@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type Row = Record<string, any>;
-type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario";
+type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario" | "cuadre";
 
 const supabase = createClient();
 const money = (value: number) => new Intl.NumberFormat("es-VE", { style: "currency", currency: "USD" }).format(Number(value || 0));
@@ -27,6 +27,9 @@ export default function Home() {
   const [trucks, setTrucks] = useState<Row[]>([]);
   const [products, setProducts] = useState<Row[]>([]);
   const [inventory, setInventory] = useState<Row | null>(null);
+  const [movements, setMovements] = useState<Row[]>([]);
+  const [loads, setLoads] = useState<Row[]>([]);
+  const [expenseForm, setExpenseForm] = useState({ camion_id: "", monto: "", metodo_pago: "efectivo", nota: "" });
   const [clientForm, setClientForm] = useState({ nombre: "", telefono: "", direccion: "", zona: "" });
   const [orderForm, setOrderForm] = useState({ cliente_id: "", producto_id: "", cantidad: "1" });
   const [truckForm, setTruckForm] = useState({ nombre: "", repartidor_nombre: "" });
@@ -41,15 +44,17 @@ export default function Home() {
     setProfile(p);
     if (!p) { setLoading(false); return; }
     if (p.rol !== "admin") { setLoading(false); return; }
-    const [c, o, t, pr, inv] = await Promise.all([
+    const [c, o, t, pr, inv, mv, ld] = await Promise.all([
       supabase.from("clientes").select("id,nombre,telefono,direccion,zona,saldo_pendiente,envases_prestados,created_at").order("created_at", { ascending: false }),
-      supabase.from("pedidos").select("id,estado,total,monto_pagado,monto_fiado,created_at,items,clientes(nombre,telefono),camiones(nombre)").order("created_at", { ascending: false }).limit(100),
+      supabase.from("pedidos").select("id,estado,total,monto_pagado,monto_fiado,created_at,fecha_entrega,llenos_entregados,llenos_danados,vacios_recogidos,items,clientes(nombre,telefono),camiones(nombre)").order("created_at", { ascending: false }).limit(100),
       supabase.from("camiones").select("id,nombre,repartidor_nombre,llenos_cargados,vacios_en_camion,danados_en_camion,estado").order("nombre"),
       supabase.from("productos").select("id,nombre,precio,requiere_envase,activo").order("nombre"),
-      supabase.from("inventario_bodega").select("id,botellones_llenos,botellones_vacios,botellones_danados,updated_at").limit(1).maybeSingle()
+      supabase.from("inventario_bodega").select("id,botellones_llenos,botellones_vacios,botellones_danados,updated_at").limit(1).maybeSingle(),
+      supabase.from("movimientos_caja").select("id,fecha,tipo,metodo_pago,monto,camion_id,nota").order("fecha", { ascending: false }).limit(300),
+      supabase.from("cargas_camion").select("id,fecha,camion_id,llenos_cargados").order("fecha", { ascending: false }).limit(100)
     ]);
-    for (const result of [c, o, t, pr, inv]) if (result.error) throw result.error;
-    setClients(c.data || []); setOrders(o.data || []); setTrucks(t.data || []); setProducts(pr.data || []); setInventory(inv.data);
+    for (const result of [c, o, t, pr, inv, mv, ld]) if (result.error) throw result.error;
+    setClients(c.data || []); setOrders(o.data || []); setTrucks(t.data || []); setProducts(pr.data || []); setInventory(inv.data); setMovements(mv.data || []); setLoads(ld.data || []);
     setLoading(false);
   }, []);
 
@@ -125,6 +130,14 @@ export default function Home() {
     setBusy(false);
   }
 
+  async function registerExpense(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    const { error: e } = await supabase.rpc("registrar_gasto", { p_camion_id: expenseForm.camion_id, p_monto: Number(expenseForm.monto), p_metodo_pago: expenseForm.metodo_pago, p_nota: expenseForm.nota });
+    if (e) setError(e.message);
+    else { setExpenseForm({ camion_id: "", monto: "", metodo_pago: "efectivo", nota: "" }); setNotice("Gasto registrado en los movimientos de caja."); await loadData(); }
+    setBusy(false);
+  }
+
   async function savePrice(product: Row, value: string) {
     const price = Number(value);
     if (!Number.isFinite(price) || price < 0) return;
@@ -159,7 +172,7 @@ export default function Home() {
   if (!profile) return <main className="screen-center"><section className="notice-card"><div className="brand-mark">A<span>GUA</span></div><h1>Perfil pendiente</h1><p>Tu usuario inició sesión, pero aún no tiene un perfil operativo. Pide al administrador que revise <code>public.perfiles</code> en Supabase.</p><button className="secondary-button" onClick={logout}>Cerrar sesión</button></section></main>;
   if (profile.rol !== "admin") return <main className="screen-center"><section className="notice-card"><div className="brand-mark">A<span>GUA</span></div><h1>Acceso de repartidor</h1><p>Hola {profile.nombre || user.email}. Tu cuenta está creada. La vista móvil de ruta se habilitará en la siguiente fase.</p><button className="secondary-button" onClick={logout}>Cerrar sesión</button></section></main>;
 
-  const nav: { id: Tab; label: string; icon: string }[] = [{ id: "resumen", label: "Resumen", icon: "▦" }, { id: "pedidos", label: "Pedidos", icon: "↗" }, { id: "clientes", label: "Clientes y fiados", icon: "♙" }, { id: "flota", label: "Camiones", icon: "▰" }, { id: "inventario", label: "Inventario", icon: "▤" }];
+  const nav: { id: Tab; label: string; icon: string }[] = [{ id: "resumen", label: "Resumen", icon: "▦" }, { id: "pedidos", label: "Pedidos", icon: "↗" }, { id: "clientes", label: "Clientes y fiados", icon: "♙" }, { id: "flota", label: "Camiones", icon: "▰" }, { id: "inventario", label: "Inventario", icon: "▤" }, { id: "cuadre", label: "Cuadre diario", icon: "$" }];
 
   return <main className="app-shell">
     <aside className="sidebar">
@@ -219,6 +232,45 @@ export default function Home() {
           {trucks.length ? <div className="truck-grid">{trucks.map((t) => <article className="truck-card" key={t.id}><div className="truck-card-top"><span className="truck-icon">▰</span><span className={"status " + t.estado}>{t.estado.replaceAll("_"," ")}</span></div><h3>{t.nombre}</h3><p>{t.repartidor_nombre || "Sin repartidor asignado"}</p><div className="truck-stats"><div><b>{t.llenos_cargados}</b><small>Llenos</small></div><div><b>{t.vacios_en_camion}</b><small>Vacíos</small></div><div><b>{t.danados_en_camion}</b><small>Dañados</small></div></div></article>)}</div> : <div className="empty-state">Registra el primer camión para comenzar a preparar rutas.</div>}
         </section>
       </div>}
+      {tab === "cuadre" && (() => {
+        const today = new Date().toDateString();
+        const todaysMovements = movements.filter((m) => new Date(m.fecha).toDateString() === today);
+        const todaysLoads = loads.filter((l) => new Date(l.fecha).toDateString() === today);
+        const todaysDeliveries = orders.filter((o) => o.estado === "entregado" && o.fecha_entrega && new Date(o.fecha_entrega).toDateString() === today);
+        const methods = ["efectivo", "transferencia", "pago_movil"];
+        const sum = (type: string, method?: string) => todaysMovements.filter((m) => m.tipo === type && (!method || m.metodo_pago === method)).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+        const loaded = todaysLoads.reduce((acc, l) => acc + Number(l.llenos_cargados || 0), 0);
+        const delivered = todaysDeliveries.reduce((acc, o) => acc + Number(o.llenos_entregados || 0), 0);
+        const damaged = todaysDeliveries.reduce((acc, o) => acc + Number(o.llenos_danados || 0), 0);
+        const empties = todaysDeliveries.reduce((acc, o) => acc + Number(o.vacios_recogidos || 0), 0);
+        return <div className="stack-column">
+          <div className="kpi-grid">
+            <article className="kpi"><span>Ventas cobradas</span><strong>{money(sum("venta"))}</strong><small>Movimientos de hoy</small></article>
+            <article className="kpi"><span>Cobros de fiados</span><strong>{money(sum("cobro_fiado"))}</strong><small>Deudas anteriores</small></article>
+            <article className="kpi"><span>Gastos</span><strong>{money(sum("gasto"))}</strong><small>Registrados hoy</small></article>
+            <article className="kpi"><span>Neto registrado</span><strong>{money(sum("venta") + sum("cobro_fiado") - sum("gasto"))}</strong><small>Antes del cierre físico</small></article>
+          </div>
+          <div className="content-grid">
+            <section className="panel"><div className="panel-heading"><div><h3>Registrar gasto</h3><p>Combustible, comida u otro gasto del reparto.</p></div></div>
+              <form className="form-stack" onSubmit={registerExpense}>
+                <label>Camión<select required value={expenseForm.camion_id} onChange={(e) => setExpenseForm({ ...expenseForm, camion_id: e.target.value })}><option value="">Seleccionar camión</option>{trucks.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select></label>
+                <label>Monto (USD)<input required min="0.01" step="0.01" type="number" value={expenseForm.monto} onChange={(e) => setExpenseForm({ ...expenseForm, monto: e.target.value })} /></label>
+                <label>Método de pago<select value={expenseForm.metodo_pago} onChange={(e) => setExpenseForm({ ...expenseForm, metodo_pago: e.target.value })}><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="pago_movil">Pago móvil</option></select></label>
+                <label>Nota<input value={expenseForm.nota} onChange={(e) => setExpenseForm({ ...expenseForm, nota: e.target.value })} placeholder="Ej. gasolina" /></label>
+                <button className="primary-button" disabled={busy || !trucks.length}>Guardar gasto</button>
+              </form>
+            </section>
+            <section className="panel"><div className="panel-heading"><div><h3>Cuadre por método de pago</h3><p>Ventas + cobros de deuda − gastos.</p></div></div>
+              <div className="table-wrap"><table><thead><tr><th>Método</th><th>Ventas</th><th>Fiados</th><th>Gastos</th><th>Neto</th></tr></thead><tbody>{methods.map((method) => <tr key={method}><td>{method.replace("_"," ")}</td><td>{money(sum("venta", method))}</td><td>{money(sum("cobro_fiado", method))}</td><td>{money(sum("gasto", method))}</td><td><b>{money(sum("venta", method) + sum("cobro_fiado", method) - sum("gasto", method))}</b></td></tr>)}</tbody></table></div>
+              <div className="empty-state">Resumen calculado con los movimientos registrados hoy.</div>
+            </section>
+          </div>
+          <section className="panel"><div className="panel-heading"><div><h3>Control de envases de hoy</h3><p>Movimientos registrados por carga y entrega.</p></div></div>
+            <div className="inventory-grid"><div><span>●</span><b>{loaded}</b><small>Llenos cargados</small></div><div><span>●</span><b>{delivered}</b><small>Llenos entregados</small></div><div><span>●</span><b>{damaged}</b><small>Llenos dañados</small></div></div>
+            <p className="tiny-note">Vacíos recogidos hoy: {empties}. El cierre físico definitivo por camión (sobrantes y retorno a bodega) aún debe completarse.</p>
+          </section>
+        </div>;
+      })()}
       {tab === "inventario" && <div className="content-grid"><section className="panel"><div className="panel-heading"><div><h3>Inventario de bodega</h3><p>Último registro guardado.</p></div></div>
         <div className="inventory-grid"><div><span>●</span><b>{inventory?.botellones_llenos ?? 0}</b><small>Llenos</small></div><div><span>●</span><b>{inventory?.botellones_vacios ?? 0}</b><small>Vacíos</small></div><div><span>●</span><b>{inventory?.botellones_danados ?? 0}</b><small>Dañados</small></div></div>
       </section><section className="panel"><div className="panel-heading"><div><h3>Precios de productos</h3><p>Actualiza los precios antes de registrar pedidos.</p></div></div>
