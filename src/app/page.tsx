@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase JSON/relation payloads are dynamic; runtime validation is enforced by the database schema and RLS. */
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
