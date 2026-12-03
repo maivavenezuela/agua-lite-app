@@ -132,7 +132,17 @@ export default function Home() {
     setBusy(false);
   }
 
-  async function saveInventory(event: FormEvent) {\n    event.preventDefault(); if (!inventory) return; setBusy(true); setError(""); setNotice("");\n    const values = { botellones_llenos: Number(inventoryForm.botellones_llenos), botellones_vacios: Number(inventoryForm.botellones_vacios), botellones_danados: Number(inventoryForm.botellones_danados), updated_at: new Date().toISOString() };\n    if (Object.values(values).some((value) => !Number.isFinite(value) || value < 0 || !Number.isInteger(value))) { setError("El inventario debe contener números enteros iguales o mayores que cero."); setBusy(false); return; }\n    const { error: e } = await supabase.from("inventario_bodega").update(values).eq("id", inventory.id);\n    if (e) setError(e.message); else { setNotice("Inventario de bodega actualizado."); await loadData(); }\n    setBusy(false);\n  }\n\n  async function registerExpense(event: FormEvent) {
+  async function saveInventory(event: FormEvent) {
+    event.preventDefault(); if (!inventory) return; setBusy(true); setError(""); setNotice("");
+    const counts = [Number(inventoryForm.botellones_llenos), Number(inventoryForm.botellones_vacios), Number(inventoryForm.botellones_danados)];
+    if (counts.some((value) => !Number.isFinite(value) || value < 0 || !Number.isInteger(value))) { setError("El inventario debe contener números enteros iguales o mayores que cero."); setBusy(false); return; }
+    const values = { botellones_llenos: counts[0], botellones_vacios: counts[1], botellones_danados: counts[2], updated_at: new Date().toISOString() };
+    const { error: e } = await supabase.from("inventario_bodega").update(values).eq("id", inventory.id);
+    if (e) setError(e.message); else { setNotice("Inventario de bodega actualizado."); await loadData(); }
+    setBusy(false);
+  }
+
+  async function registerExpense(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     const { error: e } = await supabase.rpc("registrar_gasto", { p_camion_id: expenseForm.camion_id, p_monto: Number(expenseForm.monto), p_metodo_pago: expenseForm.metodo_pago, p_nota: expenseForm.nota });
     if (e) setError(e.message);
