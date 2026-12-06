@@ -76,7 +76,7 @@ export default function RouteManagement() {
       setNotice("Ruta creada y asignada correctamente. El conductor ya puede verla en su teléfono.");
       setSelectedOrders([]); setTruckId(""); setDriverId(""); setHelperId(""); setNotes("");
       await loadData();
-    } catch (e:AnyRow) { setError(e.message || "No se pudo crear la ruta."); }
+    } catch (e:unknown) { setError(e instanceof Error ? e.message : "No se pudo crear la ruta."); }
     finally { setBusy(false); }
   }
 
@@ -87,7 +87,7 @@ export default function RouteManagement() {
       if (rpcError) throw rpcError;
       setNotice("Permisos actualizados.");
       await loadData();
-    } catch (e:AnyRow) { setError(e.message || "No se pudo actualizar el rol."); }
+    } catch (e:unknown) { setError(e instanceof Error ? e.message : "No se pudo actualizar el rol."); }
     finally { setBusy(false); }
   }
 
