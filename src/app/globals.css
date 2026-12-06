@@ -149,3 +149,41 @@ button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.
  .driver-quick-links{grid-template-columns:repeat(2,minmax(0,1fr))}
  .driver-quick-links a{justify-content:flex-start;padding:12px}
 }
+
+
+/* Administración de tarifas y precios */
+.pricing-page{display:grid;gap:16px}
+.pricing-intro .panel-heading{align-items:flex-start}
+.pricing-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:14px}
+.pricing-toolbar label{display:grid;gap:6px;font-size:10px;font-weight:800;color:#475569;min-width:190px}
+.pricing-toolbar select,.pricing-form-grid input,.pricing-form-grid select,.pricing-rule-form input,.pricing-rule-form select{width:100%;border:1px solid #dbe4ec;border-radius:10px;background:#fff;padding:11px 12px;color:#0f172a;font-size:12px}
+.pricing-layout{display:grid;grid-template-columns:minmax(240px,.72fr) minmax(0,1.8fr);gap:16px;align-items:start}
+.pricing-lists,.pricing-rules,.pricing-history{min-width:0}
+.pricing-list-card{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:13px 11px;border:1px solid transparent;border-bottom-color:#edf2f6;border-radius:10px;background:#fff;text-align:left;color:#0f172a}
+.pricing-list-card:hover,.pricing-list-card.selected{background:#f0f9ff;border-color:#bae6fd}
+.pricing-list-card>span:first-child{display:grid;gap:5px;min-width:0}
+.pricing-list-card b{font-size:11px}
+.pricing-list-card small{font-size:9px;color:#64748b;white-space:normal}
+.pricing-state{display:inline-flex;align-items:center;border-radius:30px;padding:5px 8px;font-size:9px;font-weight:850;white-space:nowrap}
+.pricing-state.active{background:#dcfce7;color:#15803d}
+.pricing-state.inactive{background:#f1f5f9;color:#64748b}
+.pricing-actions,.pricing-row-actions,.pricing-form-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.pricing-actions .primary-button,.pricing-actions .secondary-button{font-size:10px;padding:9px 11px}
+.pricing-rule-note{background:#f8fafc;border:1px solid #edf2f6;border-radius:10px;padding:10px 12px;color:#64748b;font-size:10px;margin:-4px 0 12px}
+.pricing-form-panel{border-color:#bae6fd}
+.pricing-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.pricing-check{display:flex!important;align-items:center;gap:8px!important;min-height:40px}
+.pricing-check input{width:16px!important;height:16px;accent-color:#0284c7}
+.pricing-form-actions{grid-column:1/-1}
+.pricing-range-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pricing-range-grid label{display:grid;gap:6px;font-size:10px;font-weight:800;color:#475569}
+.pricing-rule-form{background:#f8fbfd;border:1px solid #e0edf4;border-radius:13px;padding:15px;margin:0 0 15px}
+.pricing-form-title{display:flex;align-items:center;justify-content:space-between;font-size:12px}
+.pricing-table-wrap td{vertical-align:middle}
+.pricing-row-actions{gap:8px}
+.pricing-row-actions .link-button{font-size:10px;padding:4px 0}
+.danger-link{color:#dc2626}
+.pricing-history{margin-top:0}
+.pricing-footnote{margin:0}
+@media(max-width:1050px){.pricing-layout{grid-template-columns:1fr}.pricing-lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px}.pricing-lists>.panel-heading{grid-column:1/-1}.pricing-list-card{border:1px solid #edf2f6}}
+@media(max-width:680px){.pricing-intro .panel-heading{align-items:flex-start;flex-direction:column}.pricing-toolbar{align-items:stretch;flex-direction:column}.pricing-toolbar label{min-width:0}.pricing-form-grid,.pricing-range-grid{grid-template-columns:1fr}.pricing-form-actions{grid-column:auto}.pricing-actions{width:100%}.pricing-actions button{flex:1}.pricing-table-wrap{margin:0 -5px}.pricing-row-actions{min-width:180px}.pricing-list-card{min-width:0}}
