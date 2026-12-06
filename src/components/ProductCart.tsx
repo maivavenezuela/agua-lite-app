@@ -1,6 +1,6 @@
 "use client";
 
-type Product = { id: string; name: string };
+type Product = Record<string, any>;
 export type ProductCartLine = { product_id: string; quantity: string };
 
 export default function ProductCart({ title, products, items, onChange, quantityLabel = "Cantidad" }: {
