@@ -79,7 +79,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   async function runAction(action: () => Promise<void>, success: string) {
     setBusy(true); setError(""); setNotice("");
     try { await action(); setNotice(success); }
-    catch (e: AnyRow) { setError(e.message || "No se pudo completar la operación."); }
+    catch (e: unknown) { setError(e instanceof Error ? e.message : "No se pudo completar la operación."); }
     finally { setBusy(false); }
   }
 
