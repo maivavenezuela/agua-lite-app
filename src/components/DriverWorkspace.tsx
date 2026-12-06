@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- RPC payloads are typed by the database contract. */
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -48,7 +49,6 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   const stops: AnyRow[] = route?.stops || [];
   const stop = stops.find((s: AnyRow) => s.id === selectedOrderId) || stops.find((s: AnyRow) => !["delivered","not_delivered","cancelled"].includes(s.status)) || stops[0];
   const isDriver = roles.includes("driver");
-  const isHelper = roles.includes("helper");
   const deliveredValue = useMemo(() => (stop?.items || []).reduce((sum: number, item: AnyRow) => sum + Number(lineValues[item.order_item_id]?.delivered || 0) * Number(item.unit_price || 0), 0), [stop, lineValues]);
 
   useEffect(() => {
