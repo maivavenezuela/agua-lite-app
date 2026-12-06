@@ -275,3 +275,20 @@ La base actual no tiene usuarios de autenticación registrados todavía. Por tan
 ## Seguridad pendiente de revisión
 
 Las tablas públicas nuevas tienen RLS habilitado. El catálogo `private.al_roles` está fuera del esquema expuesto de API; el asesor de Supabase todavía marca RLS deshabilitado en esa tabla interna. Debe revisarse y cerrarse con una política interna adecuada antes de considerar completa la auditoría de seguridad. Los avisos sobre funciones SECURITY DEFINER corresponden a RPC transaccionales que deben conservar validación estricta de rol y autorización; también permanecen funciones SECURITY DEFINER antiguas del MVP que deben retirarse al terminar la migración de la aplicación.
+
+
+## 12. Avance posterior de implementación
+
+Se agregaron migraciones operativas adicionales:
+
+- `al_create_order`: crea pedidos y líneas, fija el precio unitario aplicado y rechaza productos/cantidades sin tarifa.
+- `al_record_expense`: registra gastos y, si están pagados, crea el movimiento de caja correspondiente.
+- `al_record_customer_payment`: registra abonos a deudas anteriores y los aplica a cargos pendientes en orden cronológico.
+- `al_register_delivery`: registra entregas parciales/completas, descuenta producto del camión, registra botellones llenos entregados y vacíos/dañados recogidos, crea cargos y aplica pagos de la entrega.
+- `al_set_opening_inventory`: registra inventario inicial de productos y envases por separado, una sola vez por producto/tipo.
+- `al_create_route`: planifica ruta, asigna conductor/ayudante y pedidos, y registra historial.
+- Se corrigió la carga inicial de estados múltiples de envases y la duplicación de asignaciones activas de conductores.
+
+La interfaz Next.js ahora está conectada al esquema nuevo y ya incluye login/registro, resumen, directorio y alta de clientes, creación de pedidos, flota, inventario inicial, carga/recepción de camiones y registro de gastos. Los montos se muestran en CLP.
+
+**La rama de trabajo es `database-design-v1` y la PR #1 se mantiene en borrador.** La interfaz está en transición y no debe usarse todavía para operación real: faltan pruebas autenticadas de punta a punta, asignación de los usuarios reales, cierre diario completo y revisión final de seguridad.
