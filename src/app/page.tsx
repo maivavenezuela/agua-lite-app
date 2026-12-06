@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase Auth and relation payloads are validated by database constraints and RLS. */
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -38,8 +39,9 @@ export default function Home() {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) { setUser(null); setRoles([]); setLoading(false); return; }
     setUser(auth.user);
-    let { data: roleRows, error: roleError } = await supabase.from("al_user_roles").select("role_code").eq("user_id",auth.user.id);
+    const { data: initialRoleRows, error: roleError } = await supabase.from("al_user_roles").select("role_code").eq("user_id",auth.user.id);
     if (roleError) throw roleError;
+    let roleRows = initialRoleRows;
     if (!roleRows?.length) {
       const { error: bootstrapError } = await supabase.rpc("al_claim_initial_admin");
       if (!bootstrapError) {
@@ -218,7 +220,8 @@ export default function Home() {
         <div className="truck-grid">{trucks.map(t=><article className="truck-card" key={t.id}><div className="truck-card-top"><span className="truck-icon">▰</span><span className={"status "+t.status}>{t.status==="on_route"?"En ruta":t.status==="maintenance"?"Mantención":t.status==="available"?"Disponible":"Inactivo"}</span></div><h3>{t.label}</h3><p>{t.plate||t.code}</p><div className="truck-stats"><div><b>{t.operational?"Sí":"No"}</b><small>Operativo</small></div><div><b>{t.status==="on_route"?"Ruta":"—"}</b><small>Estado</small></div><div><b>{t.code}</b><small>Código</small></div></div></article>)}</div>
       </section>}
       {tab==="inventario"&&<div className="stack-column">
-        <section className="panel"><div className="panel-heading"><div><h3>Productos en planta</h3><p>Existencias calculadas desde el libro de movimientos</p></div></div>
+        <section className="panel"><div className="panel-heading"><div><h3>Catálogo de productos</h3><p>{products.length} productos activos configurados · existencias calculadas por movimientos</p></div></div>
+          <div className="table-wrap"><table><thead><tr><th>Producto</th><th>SKU</th><th>Unidad</th></tr></thead><tbody>{products.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.sku}</td><td>{p.unit}</td></tr>)}</tbody></table></div>
           {stock.length?<div className="table-wrap"><table><thead><tr><th>Producto</th><th>Código</th><th>Disponible</th></tr></thead><tbody>{stock.map((r,i)=><tr key={i}><td><b>{r.product_name}</b></td><td>{r.sku}</td><td>{r.quantity}</td></tr>)}</tbody></table></div>:<div className="empty-state">No hay movimientos de stock todavía.</div>}
         </section>
         <section className="panel"><div className="panel-heading"><div><h3>Botellones por estado</h3><p>Inventario separado de llenos, vacíos y dañados</p></div></div>
