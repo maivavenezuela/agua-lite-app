@@ -1,7 +1,7 @@
 # Agua Lite — Diseño maestro de base de datos v1
 
 **Estado:** diseño técnico, no aplicado a producción.  
-**Repositorio:** `maivavenezuela/agua-lite-app`  
+**Aplicación:** Agua Lite Santiago  
 **Moneda operativa:** CLP (pesos chilenos).  
 **Zona horaria operativa:** `America/Santiago`.
 
