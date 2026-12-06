@@ -106,6 +106,7 @@ export default function Home() {
   const todaySales = orders.filter(o=>(o.created_at||"").slice(0,10)===today && o.status==="delivered").reduce((sum,o)=>sum+Number(o.total||0),0);
   const openOrders = orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;
   const customerNames = useMemo(()=>new Map(customers.map(c=>[c.id,c.name])),[customers]);
+  const displayName = user?.user_metadata?.full_name?.trim() || "Equipo Agua Lite";
 
   async function handleAuth(event:FormEvent) {
     event.preventDefault();setBusy(true);setError("");setNotice("");
@@ -278,7 +279,7 @@ export default function Home() {
     </aside>
     <main className="main-area">
       <header className="topbar"><div><p className="eyebrow">AGUA LITE / OPERACIONES</p><h1>{nav.find(n=>n.id===tab)?.label}</h1></div>
-        <div className="user-chip"><span className="avatar">{(user.email||"A").slice(0,1).toUpperCase()}</span><span>{user.email}</span><b>{roles.map(r=>roleLabels[r]||r).join(" · ")}</b></div>
+        <div className="user-chip"><span className="avatar">{(user.email||"A").slice(0,1).toUpperCase()}</span><span>{displayName}</span><b>{roles.map(r=>roleLabels[r]||r).join(" · ")}</b></div>
       </header>
       {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
       {tab==="resumen"&&<>
@@ -307,7 +308,7 @@ export default function Home() {
             <label>Nombre o razón social<input required value={customerForm.name} onChange={e=>setCustomerForm({...customerForm,name:e.target.value})}/></label>
             <label>Teléfono de Chile<input type="tel" inputMode="tel" autoComplete="tel" placeholder="+56 9 1234 5678" value={customerForm.phone} onChange={e=>setCustomerForm({...customerForm,phone:e.target.value})}/></label>
             <label>Tipo de cliente<select value={customerForm.customer_type} onChange={e=>setCustomerForm({...customerForm,customer_type:e.target.value})}><option value="hogar">Hogar</option><option value="minimarket">Minimarket</option><option value="empresa">Empresa</option></select></label>
-            <label>Comuna de Santiago<select required value={customerForm.zone_id} onChange={e=>{const selected=zones.find(z=>z.id===e.target.value);setCustomerForm({...customerForm,zone_id:e.target.value,commune:selected?.name||""});}}><option value="">Seleccionar comuna</option>{zones.map(z=><option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
+            <label>Comuna o sector de reparto<select required value={customerForm.zone_id} onChange={e=>{const selected=zones.find(z=>z.id===e.target.value);setCustomerForm({...customerForm,zone_id:e.target.value,commune:selected?.name||""});}}><option value="">Seleccionar comuna</option>{zones.map(z=><option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
             <label>Dirección<input required placeholder="Calle, número, departamento o local" autoComplete="street-address" value={customerForm.address} onChange={e=>setCustomerForm({...customerForm,address:e.target.value})}/></label>
             <label>Referencia<input value={customerForm.reference} onChange={e=>setCustomerForm({...customerForm,reference:e.target.value})}/></label>
             <button className="primary-button" disabled={busy||!isAdmin}>Guardar cliente</button>
