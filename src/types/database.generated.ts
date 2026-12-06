@@ -2646,6 +2646,10 @@ export type Database = {
       }
     }
     Functions: {
+      al_claim_initial_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       al_get_price: {
         Args: {
           p_customer_type: string
