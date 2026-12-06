@@ -210,6 +210,24 @@ export default function PricingManagement() {
     finally { setBusy(false); }
   }
 
+  async function deleteList(list: PriceList) {
+    const listRules = rules.filter((rule) => rule.price_list_id === list.id);
+    if (listRules.length) {
+      setError("No puedes eliminar una lista que todavía contiene reglas. Elimina o conserva sus tarifas y desactiva la lista.");
+      return;
+    }
+    if (!window.confirm(`¿Eliminar definitivamente la lista “${list.name}”? El cambio quedará guardado en el historial.`)) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: deleteError } = await supabase.from("al_price_lists").delete().eq("id", list.id);
+      if (deleteError) throw deleteError;
+      setNotice("Lista eliminada. El movimiento quedó registrado en el historial.");
+      setSelectedList("");
+      await load();
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : "No se pudo eliminar la lista."); }
+    finally { setBusy(false); }
+  }
+
   async function toggleRule(rule: PriceRule) {
     const action = rule.active ? "desactivar" : "activar";
     if (!window.confirm(`¿Quieres ${action} esta tarifa de ${productNames.get(rule.product_id) || "producto"}?`)) return;
@@ -295,7 +313,7 @@ export default function PricingManagement() {
         <section className="panel pricing-rules">
           <div className="panel-heading">
             <div><h3>{selected?.name || "Reglas de precio"}</h3><p>{selected ? "Precios en pesos chilenos (CLP)" : "Selecciona o crea una lista"}</p></div>
-            {selected && <div className="pricing-actions"><button className="secondary-button" onClick={() => editList(selected)}>Editar lista</button><button className="secondary-button" onClick={() => toggleList(selected)} disabled={busy}>{selected.active ? "Desactivar" : "Activar"}</button><button className="primary-button" onClick={openNewRule}>+ Añadir tarifa</button></div>}
+            {selected && <div className="pricing-actions"><button className="secondary-button" onClick={() => editList(selected)}>Editar lista</button><button className="secondary-button" onClick={() => toggleList(selected)} disabled={busy}>{selected.active ? "Desactivar" : "Activar"}</button>{rules.length === 0 && <button className="secondary-button danger-link" onClick={() => deleteList(selected)} disabled={busy}>Eliminar lista</button>}<button className="primary-button" onClick={openNewRule}>+ Añadir tarifa</button></div>}
           </div>
           {selected && <div className="pricing-rule-note">Las reglas inactivas se conservan en el historial y no se aplican a nuevos pedidos.</div>}
           {showRuleForm && <form className="form-stack pricing-rule-form" onSubmit={saveRule}>
