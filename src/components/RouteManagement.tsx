@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { formatCLP, formatChileDate, formatChileDateTime, getChileDateISO } from "@/lib/region";
 
 type AnyRow = Record<string, any>;
 const supabase = createClient();
@@ -13,7 +14,7 @@ const roleOptions = [
   { code: "finance", label: "Finanzas" },
   { code: "plant_supervisor", label: "Supervisor de planta" }
 ];
-const dateInChile = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const dateInChile = getChileDateISO;
 
 export default function RouteManagement() {
   const [staff, setStaff] = useState<AnyRow[]>([]);
@@ -107,7 +108,7 @@ export default function RouteManagement() {
       <label className="route-notes-label">Instrucciones para el conductor<textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Indicaciones, horario o información de la jornada…"/></label>
       <div className="route-order-picker">
         <div className="panel-heading"><div><h3>Pedidos sin ruta asignada</h3><p>{selectedOrders.length} seleccionados · {orders.length} disponibles</p></div></div>
-        {orders.length ? orders.map(o=><label className="route-order-option" key={o.id}><input type="checkbox" checked={selectedOrders.includes(o.id)} onChange={e=>setSelectedOrders(current=>e.target.checked?[...current,o.id]:current.filter(id=>id!==o.id))}/><span><b>Pedido #{o.order_number} · {customerName.get(o.customer_id) || "Cliente"}</b><small>{o.status.replaceAll("_"," ")} · {o.requested_for ? new Date(o.requested_for).toLocaleString("es-CL",{timeZone:"America/Santiago"}) : "Sin horario"} · {new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(Number(o.total||0))}</small></span></label>) : <div className="empty-state">No hay pedidos disponibles. Los pedidos que ya pertenecen a una ruta no se pueden asignar otra vez.</div>}
+        {orders.length ? orders.map(o=><label className="route-order-option" key={o.id}><input type="checkbox" checked={selectedOrders.includes(o.id)} onChange={e=>setSelectedOrders(current=>e.target.checked?[...current,o.id]:current.filter(id=>id!==o.id))}/><span><b>Pedido #{o.order_number} · {customerName.get(o.customer_id) || "Cliente"}</b><small>{o.status.replaceAll("_"," ")} · {o.requested_for ? formatChileDateTime(o.requested_for) : "Sin horario"} · {formatCLP(Number(o.total||0))}</small></span></label>) : <div className="empty-state">No hay pedidos disponibles. Los pedidos que ya pertenecen a una ruta no se pueden asignar otra vez.</div>}
       </div>
       <button className="primary-button" disabled={busy || !truckId || !driverId || !selectedOrders.length} onClick={createRoute}>{busy ? "Procesando…" : "Crear y asignar ruta"}</button>
       {(!drivers.length || !availableTrucks.length) && <p className="tiny-note">Para crear una ruta necesitas al menos un usuario con rol Conductor y un camión operativo disponible. Primero registra la cuenta del trabajador y asígnale su rol en Equipo.</p>}
@@ -119,11 +120,11 @@ export default function RouteManagement() {
     </section>
     <section className="panel">
       <div className="panel-heading"><div><h3>Cuadres de caja enviados</h3><p>Revisa el efectivo declarado por los conductores y las diferencias detectadas</p></div></div>
-      {closings.length ? <div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Esperado</th><th>Declarado</th><th>Diferencia</th><th>Estado</th></tr></thead><tbody>{closings.map(c=><tr key={c.id}><td>{new Date(c.closing_date+"T12:00:00-03:00").toLocaleDateString("es-CL",{timeZone:"America/Santiago"})}</td><td>{trucks.find(t=>t.id===c.truck_id)?.label || "Camión"}</td><td>{new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(Number(c.expected_cash||0))}</td><td>{new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(Number(c.declared_cash||0))}</td><td><b className={Number(c.cash_difference)===0?"clear":"debt"}>{new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(Number(c.cash_difference||0))}</b></td><td><span className={"status "+c.status}>{c.status==="submitted"?"Por revisar":c.status}</span></td></tr>)}</tbody></table></div> : <div className="empty-state">Todavía no se han recibido cierres de caja.</div>}
+      {closings.length ? <div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Esperado</th><th>Declarado</th><th>Diferencia</th><th>Estado</th></tr></thead><tbody>{closings.map(c=><tr key={c.id}><td>{formatChileDate(c.closing_date)}</td><td>{trucks.find(t=>t.id===c.truck_id)?.label || "Camión"}</td><td>{formatCLP(Number(c.expected_cash||0))}</td><td>{formatCLP(Number(c.declared_cash||0))}</td><td><b className={Number(c.cash_difference)===0?"clear":"debt"}>{formatCLP(Number(c.cash_difference||0))}</b></td><td><span className={"status "+c.status}>{c.status==="submitted"?"Por revisar":c.status}</span></td></tr>)}</tbody></table></div> : <div className="empty-state">Todavía no se han recibido cierres de caja.</div>}
     </section>
     <section className="panel">
       <div className="panel-heading"><div><h3>Rutas recientes</h3><p>Seguimiento de rutas creadas</p></div></div>
-      {routes.length ? <div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Conductor</th><th>Estado</th></tr></thead><tbody>{routes.map(r=><tr key={r.id}><td>{new Date(r.route_date+"T12:00:00-03:00").toLocaleDateString("es-CL",{timeZone:"America/Santiago"})}</td><td>{trucks.find(t=>t.id===r.truck_id)?.label || "Camión asignado"}</td><td>{staff.find(s=>s.id===r.driver_id)?.name || "Conductor"}</td><td><span className={"status "+r.status}>{r.status==="on_route"?"En ruta":r.status==="closed"?"Cerrada":r.status==="planned"?"Planificada":r.status}</span></td></tr>)}</tbody></table></div> : <div className="empty-state">Todavía no se han creado rutas.</div>}
+      {routes.length ? <div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Conductor</th><th>Estado</th></tr></thead><tbody>{routes.map(r=><tr key={r.id}><td>{formatChileDate(r.route_date)}</td><td>{trucks.find(t=>t.id===r.truck_id)?.label || "Camión asignado"}</td><td>{staff.find(s=>s.id===r.driver_id)?.name || "Conductor"}</td><td><span className={"status "+r.status}>{r.status==="on_route"?"En ruta":r.status==="closed"?"Cerrada":r.status==="planned"?"Planificada":r.status}</span></td></tr>)}</tbody></table></div> : <div className="empty-state">Todavía no se han creado rutas.</div>}
     </section>
   </div>;
 }
