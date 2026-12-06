@@ -275,7 +275,7 @@ export default function Home() {
     <button className="text-button" onClick={()=>{setAuthMode(authMode==="login"?"signup":"login");setError("");setNotice("");}}>
       {authMode==="login"?"¿Primera vez? Crear cuenta":"Ya tengo cuenta. Iniciar sesión"}
     </button>
-    <p className="tiny-note">Los accesos se asignan por responsabilidades. La primera cuenta registrada podrá activar el rol de administración inicial.</p>
+    <p className="tiny-note">Si eres conductor o ayudante, crea tu propia cuenta con tu correo y contraseña. Administración activará tu rol desde Rutas y equipo; después podrás ingresar aquí y ver tu ruta asignada. La primera cuenta podrá activar la administración inicial.</p>
   </section></main>;
 
   if(!hasAccess) return <main className="screen-center"><section className="notice-card">
@@ -367,7 +367,7 @@ export default function Home() {
               <label>Botellones llenos<input type="number" min="0" value={openingForm.full} onChange={e=>setOpeningForm({...openingForm,full:e.target.value})}/></label>
               <label>Botellones vacíos<input type="number" min="0" value={openingForm.empty} onChange={e=>setOpeningForm({...openingForm,empty:e.target.value})}/></label>
               <label>Botellones dañados<input type="number" min="0" value={openingForm.damaged} onChange={e=>setOpeningForm({...openingForm,damaged:e.target.value})}/></label>
-              <button className="primary-button" disabled={busy||(!openingForm.product_id&&!openingForm.container_type_id)}>Establecer inventario inicial</button>
+              <button className="primary-button" disabled={busy||(!openingProductItems.some(line=>line.product_id&&Number(line.quantity)>0)&&!openingForm.container_type_id)}>Establecer inventario inicial</button>
             </form>
           </section>
           <section className="panel"><div className="panel-heading"><div><h3>Cargar camión</h3><p>Traslada existencias de planta al camión</p></div></div>
