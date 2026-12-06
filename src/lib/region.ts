@@ -48,9 +48,9 @@ export function getChileDateISO(): string {
 export function chilePhoneHref(value?: string | null): string {
   if (!value?.trim()) return "";
   const raw = value.trim();
-  const normalized = raw.replace(/[^\\d+]/g, "");
+  const normalized = raw.replace(/[^\d+]/g, "");
   if (normalized.startsWith("+")) return `tel:${normalized}`;
-  const digits = normalized.replace(/\\D/g, "");
+  const digits = normalized.replace(/\D/g, "");
   if (digits.startsWith("56")) return `tel:+${digits}`;
   if (digits.length === 9) return `tel:+56${digits}`;
   if (digits.length === 8 && digits.startsWith("2")) return `tel:+562${digits}`;
