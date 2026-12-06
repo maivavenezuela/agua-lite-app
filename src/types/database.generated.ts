@@ -1188,6 +1188,7 @@ export type Database = {
           customer_id: string
           discount: number
           id: string
+          idempotency_key: string | null
           notes: string | null
           order_number: number
           requested_for: string | null
@@ -1205,6 +1206,7 @@ export type Database = {
           customer_id: string
           discount?: number
           id?: string
+          idempotency_key?: string | null
           notes?: string | null
           order_number?: never
           requested_for?: string | null
@@ -1221,6 +1223,7 @@ export type Database = {
           customer_id?: string
           discount?: number
           id?: string
+          idempotency_key?: string | null
           notes?: string | null
           order_number?: never
           requested_for?: string | null
@@ -2650,6 +2653,29 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      al_create_order: {
+        Args: {
+          p_address_id?: string
+          p_channel?: string
+          p_customer_id: string
+          p_idempotency_key?: string
+          p_items: Json
+          p_notes?: string
+          p_requested_for?: string
+        }
+        Returns: Json
+      }
+      al_create_route: {
+        Args: {
+          p_driver_id: string
+          p_helper_id?: string
+          p_notes?: string
+          p_order_ids: string[]
+          p_route_date: string
+          p_truck_id: string
+        }
+        Returns: string
+      }
       al_get_price: {
         Args: {
           p_customer_type: string
@@ -2669,6 +2695,43 @@ export type Database = {
         }
         Returns: Json
       }
+      al_record_customer_payment: {
+        Args: {
+          p_amount: number
+          p_customer_id: string
+          p_idempotency_key?: string
+          p_method: string
+          p_notes?: string
+          p_reference?: string
+          p_truck_id?: string
+        }
+        Returns: Json
+      }
+      al_record_expense: {
+        Args: {
+          p_amount: number
+          p_category_id: string
+          p_description: string
+          p_expense_date?: string
+          p_idempotency_key?: string
+          p_paid?: boolean
+          p_payment_method?: string
+          p_truck_id?: string
+        }
+        Returns: string
+      }
+      al_register_delivery: {
+        Args: {
+          p_containers?: Json
+          p_idempotency_key?: string
+          p_items: Json
+          p_notes?: string
+          p_order_id: string
+          p_payments?: Json
+          p_truck_id: string
+        }
+        Returns: Json
+      }
       al_register_truck_load: {
         Args: {
           p_full_containers?: Json
@@ -2677,6 +2740,10 @@ export type Database = {
           p_products: Json
           p_truck_id: string
         }
+        Returns: Json
+      }
+      al_set_opening_inventory: {
+        Args: { p_containers?: Json; p_products?: Json }
         Returns: Json
       }
       cargar_camion: {
