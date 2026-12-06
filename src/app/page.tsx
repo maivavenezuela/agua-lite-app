@@ -5,12 +5,13 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import DriverWorkspace from "@/components/DriverWorkspace";
 import RouteManagement from "@/components/RouteManagement";
+import { formatCLP, formatChileDateTime, getChileDateISO } from "@/lib/region";
 
 type Row = Record<string, any>;
 type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario" | "finanzas" | "rutas";
 const supabase = createClient();
-const money = (value: number) => new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(Number(value || 0));
-const dateTime = (value?: string | null) => value ? new Intl.DateTimeFormat("es-CL", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Santiago" }).format(new Date(value)) : "Sin programar";
+const money = formatCLP;
+const dateTime = formatChileDateTime;
 const roleLabels: Record<string,string> = { admin:"Administración", dispatch:"Despacho", driver:"Conductor", helper:"Ayudante", finance:"Finanzas", plant_supervisor:"Supervisor de planta" };
 
 export default function Home() {
@@ -100,7 +101,7 @@ export default function Home() {
   const totalDebt = balances.reduce((sum,r)=>sum+Math.max(0,Number(r.balance||0)),0);
   const plantFull = stock.filter(r=>r.sku==="AG-REC-20").reduce((sum,r)=>sum+Number(r.quantity||0),0);
   const plantEmpty = containers.filter(r=>r.container_state==="empty").reduce((sum,r)=>sum+Number(r.quantity||0),0);
-  const today = new Date().toLocaleDateString("en-CA",{timeZone:"America/Santiago"});
+  const today = getChileDateISO();
   const todayOrders = orders.filter(o=>(o.created_at||"").slice(0,10)===today);
   const todaySales = orders.filter(o=>(o.created_at||"").slice(0,10)===today && o.status==="delivered").reduce((sum,o)=>sum+Number(o.total||0),0);
   const openOrders = orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;
@@ -239,7 +240,7 @@ export default function Home() {
   if(loading) return <div className="screen-center"><div className="loader"/><p>Conectando con Agua Lite…</p></div>;
 
   if(!user) return <main className="auth-shell"><section className="auth-card">
-    <div className="brand-mark">AGUA<span>LITE</span></div><p className="eyebrow">GESTIÓN INTELIGENTE DE REPARTO</p>
+    <div className="brand-mark">AGUA<span>LITE</span></div><p className="eyebrow">SANTIAGO DE CHILE · OPERACIONES</p>
     <h1>{authMode==="login"?"Bienvenido de nuevo":"Crear acceso"}</h1>
     <p className="muted">Control de clientes, pedidos, camiones e inventario en un solo lugar.</p>
     {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
@@ -304,11 +305,10 @@ export default function Home() {
         <section className="panel"><div className="panel-heading"><div><h3>Nuevo cliente</h3><p>Registra cliente y dirección principal</p></div></div>
           <form className="form-stack" onSubmit={addCustomer}>
             <label>Nombre o razón social<input required value={customerForm.name} onChange={e=>setCustomerForm({...customerForm,name:e.target.value})}/></label>
-            <label>Teléfono<input value={customerForm.phone} onChange={e=>setCustomerForm({...customerForm,phone:e.target.value})}/></label>
+            <label>Teléfono de Chile<input type="tel" inputMode="tel" autoComplete="tel" placeholder="+56 9 1234 5678" value={customerForm.phone} onChange={e=>setCustomerForm({...customerForm,phone:e.target.value})}/></label>
             <label>Tipo de cliente<select value={customerForm.customer_type} onChange={e=>setCustomerForm({...customerForm,customer_type:e.target.value})}><option value="hogar">Hogar</option><option value="minimarket">Minimarket</option><option value="empresa">Empresa</option></select></label>
-            <label>Zona<select value={customerForm.zone_id} onChange={e=>setCustomerForm({...customerForm,zone_id:e.target.value})}><option value="">Seleccionar zona</option>{zones.map(z=><option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
-            <label>Dirección<input required value={customerForm.address} onChange={e=>setCustomerForm({...customerForm,address:e.target.value})}/></label>
-            <label>Comuna<input value={customerForm.commune} onChange={e=>setCustomerForm({...customerForm,commune:e.target.value})}/></label>
+            <label>Comuna de Santiago<select required value={customerForm.zone_id} onChange={e=>{const selected=zones.find(z=>z.id===e.target.value);setCustomerForm({...customerForm,zone_id:e.target.value,commune:selected?.name||"");}}><option value="">Seleccionar comuna</option>{zones.map(z=><option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
+            <label>Dirección<input required placeholder="Calle, número, departamento o local" autoComplete="street-address" value={customerForm.address} onChange={e=>setCustomerForm({...customerForm,address:e.target.value})}/></label>
             <label>Referencia<input value={customerForm.reference} onChange={e=>setCustomerForm({...customerForm,reference:e.target.value})}/></label>
             <button className="primary-button" disabled={busy||!isAdmin}>Guardar cliente</button>
             {!isAdmin&&<p className="tiny-note">Tu rol puede consultar clientes, pero no crear registros.</p>}
