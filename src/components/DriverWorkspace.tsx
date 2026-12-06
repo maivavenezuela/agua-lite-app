@@ -3,7 +3,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatCLP, formatChileDate } from "@/lib/region";
+import { formatCLP, formatChileDate, chilePhoneHref } from "@/lib/region";
 
 type AnyRow = Record<string, any>;
 const supabase = createClient();
@@ -177,7 +177,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
     <section className="driver-empty">
       {notice && <div className="alert success">{notice}</div>}{error && <div className="alert error">{error}</div>}
       <div className="driver-empty-icon">🚚</div><p className="eyebrow">PANEL DE REPARTO · CHILE</p>
-      <h1>Hola, {user.user_metadata?.full_name || user.email?.split("@")[0] || "equipo"}</h1>
+      <h1>Hola, {user.user_metadata?.full_name?.trim() || "Equipo Agua Lite"}</h1>
       <h2>Hoy todavía no tienes una ruta asignada</h2>
       <p>Cuando despacho te asigne un camión y una ruta para Santiago, aparecerán aquí tus pedidos, direcciones y entregas.</p>
       {error && <div className="alert error">{error}</div>}
@@ -186,7 +186,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   </main>;
 
   return <main className="driver-shell">
-    <header className="driver-top"><div><div className="brand-mark">AGUA<span>LITE</span></div><p className="driver-subtitle">REPARTO · SANTIAGO DE CHILE</p></div><div className="driver-account"><span>{user.user_metadata?.full_name || user.email?.split("@")[0]}</span><button className="driver-logout" onClick={onSignOut}>Salir</button></div></header>
+    <header className="driver-top"><div><div className="brand-mark">AGUA<span>LITE</span></div><p className="driver-subtitle">REPARTO · SANTIAGO DE CHILE</p></div><div className="driver-account"><span>{user.user_metadata?.full_name?.trim() || "Equipo Agua Lite"}</span><button className="driver-logout" onClick={onSignOut}>Salir</button></div></header>
     {error && <div className="alert error">{error}</div>}{notice && <div className="alert success">{notice}</div>}
     <section className="driver-hero">
       <div><p className="eyebrow">TU JORNADA</p><h1>{route.truck.label}</h1><p>{route.truck.plate || route.truck.code} · {dateCL(route.route_date)} · {isDriver ? "Conductor" : "Ayudante"}</p></div>
@@ -221,7 +221,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
       <div className="driver-section-head"><div><p className="eyebrow">PARADA {stop.route_order}</p><h2>{stop.customer.name}</h2><p>Pedido #{stop.order_number} · {stop.customer.customer_type}</p></div><strong className="driver-order-total">{moneyCLP(stop.total)}</strong></div>
       <div className="driver-contact">
         <div><b>Dirección</b><span>{stop.address?.address || "Dirección no registrada"}{stop.address?.commune ? ", " + stop.address.commune : ""}</span>{stop.address?.reference && <small>Referencia: {stop.address.reference}</small>}</div>
-        <div className="driver-actions">{stop.customer.phone && <a href={"tel:"+stop.customer.phone}>Llamar</a>}{stop.address && <a target="_blank" rel="noreferrer" href={stop.address.latitude && stop.address.longitude ? "https://www.google.com/maps/dir/?api=1&destination="+stop.address.latitude+","+stop.address.longitude : "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent([stop.address.address,stop.address.commune,"Chile"].filter(Boolean).join(", "))}>Cómo llegar</a>}</div>
+        <div className="driver-actions">{stop.customer.phone && <a href={chilePhoneHref(stop.customer.phone)}>Llamar</a>}{stop.address && <a target="_blank" rel="noreferrer" href={stop.address.latitude && stop.address.longitude ? "https://www.google.com/maps/dir/?api=1&destination="+stop.address.latitude+","+stop.address.longitude : "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent([stop.address.address,stop.address.commune,"Chile"].filter(Boolean).join(", "))}>Cómo llegar</a>}</div>
       </div>
       {route.status === "on_route" && !["delivered","not_delivered","cancelled"].includes(stop.status) ? <form className="driver-form" onSubmit={submitDelivery}>
         <h3>Registrar productos</h3>
