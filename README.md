@@ -1,15 +1,32 @@
-# Agua Lite
+# Agua Lite Santiago
 
-Sistema web/PWA para gestionar pedidos, clientes y fiados, camiones, inventario y operaciones de reparto de una distribuidora de agua.
+Sistema web y PWA para administrar una distribuidora de agua con operación en **Santiago, Región Metropolitana, Chile**.
+
+## Configuración regional obligatoria
+
+- País: Chile.
+- Ciudad/área inicial: Santiago y comunas de cobertura configuradas.
+- Idioma: español de Chile (`es-CL`).
+- Moneda: peso chileno (`CLP`), sin decimales.
+- Zona horaria: `America/Santiago`, respetando automáticamente horario de invierno/verano.
+- Teléfonos: formato chileno con prefijo `+56`.
+- Direcciones: calle, número, unidad/local, comuna y referencia.
+- Navegación del conductor: Google Maps con destino en Chile.
+- Medios de pago contemplados: efectivo, transferencia bancaria y otros autorizados.
+
+Comunas cargadas para la cobertura inicial: Santiago Centro, Providencia, Las Condes, Macul, Peñalolén, La Florida, San Ramón, San Miguel, San Joaquín, Estación Central, Independencia, Recoleta y Puente Alto. La lista se administra desde `al_zones`.
 
 ## Stack
-- Next.js App Router + React + TypeScript
-- Tailwind CSS
-- Supabase PostgreSQL, Authentication y Row Level Security (RLS)
-- Gemini API en un Route Handler del servidor
-- Vercel Hobby con despliegue automático desde GitHub
+
+- Next.js App Router + React + TypeScript.
+- Tailwind CSS.
+- Supabase PostgreSQL, Authentication y Row Level Security (RLS).
+- Gemini API en un Route Handler del servidor.
+- Vercel con despliegue desde GitHub.
+- Google Maps para abrir la navegación de cada entrega.
 
 ## Desarrollo local
+
 Requiere Node.js 20.9+.
 
 ```bash
@@ -18,57 +35,74 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Configura las variables de `.env.local`. No subas secretos a GitHub.
+No subas secretos a GitHub.
 
 ## Variables de entorno
+
 - `NEXT_PUBLIC_SUPABASE_URL`: URL del proyecto Supabase.
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: clave pública/publishable de Supabase.
 - `GEMINI_API_KEY`: clave privada de Google AI Studio; solo se usa en el servidor.
 
-Las dos variables públicas de Supabase ya están configuradas en Vercel para production, preview y development. `GEMINI_API_KEY` aún debe añadirse en Vercel como variable cifrada para habilitar la interpretación con IA.
+Las variables públicas de Supabase están configuradas en Vercel para los entornos existentes. `GEMINI_API_KEY` debe estar configurada como variable cifrada en Vercel para habilitar la interpretación de pedidos con IA. Nunca compartas claves privadas en el chat ni en el repositorio.
 
-## Base de datos
-El esquema inicial está en `supabase/schema.sql`. Las migraciones posteriores están en `supabase/migrations/` y deben aplicarse en orden en un proyecto nuevo.
+## Base de datos y transición
 
-Migraciones aplicadas en el proyecto actual:
-1. `initial_agua_lite_schema`: tablas base, RLS, productos iniciales y RPC de entrega.
-2. `auth_profile_trigger`: crea un perfil por defecto al registrar una cuenta nueva.
-3. `truck_loading_and_expenses`: historial de cargas, carga atómica de camiones y registro seguro de gastos.
+La aplicación nueva utiliza el esquema operativo con tablas `al_*`, migraciones incrementales y funciones RPC transaccionales. Las tablas antiguas (`perfiles`, `clientes`, `productos`, `pedidos`, etc.) se conservan para no borrar el historial ni romper la versión anterior; no deben usarse para nuevas operaciones de Agua Lite Santiago.
 
-## Primer acceso de administrador
-1. Abre la aplicación y selecciona **Crear cuenta**.
-2. Registra tu correo y confirma el correo si Supabase lo solicita.
-3. En Supabase → SQL Editor, ejecuta este comando reemplazando el correo:
+No reiniciar ni borrar datos históricos para adaptar la región. Las migraciones nuevas deben ser incrementales y conservar registros existentes.
 
-```sql
-update public.perfiles
-set rol = 'admin'
-where id = (select id from auth.users where email = 'TU_CORREO');
-```
+## Roles del equipo
 
-4. Inicia sesión de nuevo. Las cuentas nuevas empiezan con rol `repartidor`; solo el administrador debe asignar el rol `admin`.
+- Administración.
+- Despacho.
+- Conductor.
+- Ayudante.
+- Finanzas.
+- Supervisor de planta (cuando se habilite su flujo).
 
-## Funcionalidad disponible
-- Inicio de sesión y registro con Supabase Auth.
-- Perfil automático para cada nuevo usuario.
-- Panel administrativo conectado a Supabase.
-- Indicadores de pedidos, pendientes, inventario y saldos.
-- Alta y consulta de clientes con saldo pendiente y envases prestados.
-- Registro de pedidos por cliente y producto, con precio calculado y estado inicial `por_confirmar`.
-- Actualización de precios de productos.
-- Alta de camiones y registro transaccional de carga desde bodega.
-- Tablas con RLS y operaciones críticas mediante funciones SQL con validación de permisos.
+Cada trabajador utiliza su propia cuenta. Administración asigna los permisos desde **Rutas y equipo**. No se deben compartir credenciales administrativas.
 
-## Interpretación de pedidos con IA
-`POST /api/ai/parse-order` interpreta un mensaje informal y devuelve un borrador JSON. No crea pedidos automáticamente: un operador debe revisar y confirmar. Requiere `GEMINI_API_KEY`.
+## Funcionalidad implementada en la rama de trabajo
 
-## Próximas fases
-- WhatsApp Cloud API/webhook y confirmación de pedidos por el cliente.
-- Asignación completa de rutas y PWA del repartidor.
-- Registro de entrega, cobro parcial, cobro de deuda anterior y envases retornados.
-- Registro de gastos y cuadre diario por camión y general.
-- Mapas con Leaflet + OpenStreetMap.
-- Pruebas automatizadas y validación operativa con datos de prueba.
+- Acceso y registro con Supabase Auth.
+- Inicio de administración para la primera cuenta.
+- Resumen operativo.
+- Registro y consulta de clientes y direcciones.
+- Creación de pedidos con precio calculado desde las tarifas activas.
+- Catálogo de productos, tarifas y tipos de envases.
+- Flota de camiones e inventario por ubicación.
+- Carga de camiones y recepción de devoluciones.
+- Planificación de rutas, asignación de conductor/ayudante y pedidos.
+- Panel móvil del conductor: paradas, direcciones, contacto, navegación, entregas, cobros y gastos.
+- Registro de abonos a deudas anteriores.
+- Cierre de caja del camión y revisión administrativa de diferencias.
+- Formato monetario CLP y fechas en hora de Santiago.
 
-## Estado
-MVP en construcción. No usar todavía como sistema único de registro comercial hasta completar las fases pendientes y probar los flujos con datos de prueba.
+## Datos comerciales y pendientes
+
+Los precios cargados deben contrastarse con la lista comercial aprobada antes de vender. Los valores PMIN/PMAX de minimarkets no tienen tramos de cantidad definidos todavía; no se deben inventar ni aplicar automáticamente como si fueran una tarifa única. Las reglas de préstamo/alquiler de envases, capacidades reales de camiones, patentes y datos legales de la empresa también deben confirmarse antes de operar.
+
+## Estado y puesta en producción
+
+La rama `database-design-v1` es la versión de trabajo y su preview sirve para pruebas. La versión de producción anterior no debe considerarse sustituida hasta completar pruebas reales controladas del ciclo:
+
+1. Crear pedido.
+2. Asignar camión, conductor y ayudante.
+3. Cargar inventario.
+4. Iniciar ruta.
+5. Registrar entregas completas, parciales y no realizadas.
+6. Registrar envases entregados, vacíos y dañados.
+7. Registrar cobros, abonos antiguos y gastos.
+8. Enviar cierre de caja.
+9. Recibir el camión en planta y conciliar inventario/envases.
+10. Revisar auditoría, permisos y diferencias.
+
+No utilizar el sistema como único registro comercial hasta aprobar estas pruebas y la revisión de seguridad.
+
+## Seguridad
+
+- RLS debe estar habilitado en todas las tablas expuestas.
+- Las operaciones críticas deben validar usuario, rol, asignación y estado.
+- No exponer claves de servicio en el navegador.
+- No borrar movimientos financieros ni de inventario: corregir mediante movimientos compensatorios auditables.
+- Revisar periódicamente los avisos de seguridad y rendimiento de Supabase.
