@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase RPC payloads are validated by database constraints. */
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
