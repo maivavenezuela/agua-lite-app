@@ -21,6 +21,7 @@ export default function RouteManagement() {
   const [customers, setCustomers] = useState<AnyRow[]>([]);
   const [trucks, setTrucks] = useState<AnyRow[]>([]);
   const [routes, setRoutes] = useState<AnyRow[]>([]);
+  const [closings, setClosings] = useState<AnyRow[]>([]);
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
   const [truckId, setTruckId] = useState("");
   const [driverId, setDriverId] = useState("");
@@ -33,21 +34,23 @@ export default function RouteManagement() {
   const [notice, setNotice] = useState("");
 
   const loadData = useCallback(async () => {
-    const [staffResult, orderResult, customerResult, truckResult, routeOrderResult, routeResult] = await Promise.all([
+    const [staffResult, orderResult, customerResult, truckResult, routeOrderResult, routeResult, closingResult] = await Promise.all([
       supabase.rpc("al_admin_list_staff"),
       supabase.from("al_orders").select("id,order_number,status,total,requested_for,customer_id").in("status", ["pending","assigned","partially_delivered"]).order("requested_for", { ascending: true }),
       supabase.from("al_customers").select("id,name").order("name"),
       supabase.from("al_trucks").select("id,label,code,status,operational").eq("operational", true).eq("status", "available").order("code"),
       supabase.from("al_route_orders").select("order_id"),
-      supabase.from("al_routes").select("id,route_date,status,truck_id,driver_id,helper_id,created_at").order("created_at", { ascending: false }).limit(30)
+      supabase.from("al_routes").select("id,route_date,status,truck_id,driver_id,helper_id,created_at").order("created_at", { ascending: false }).limit(30),
+      supabase.from("al_truck_closings").select("id,route_id,truck_id,closing_date,expected_cash,declared_cash,cash_difference,status,notes,prepared_by,created_at").order("created_at", { ascending: false }).limit(30)
     ]);
-    for (const result of [staffResult,orderResult,customerResult,truckResult,routeOrderResult,routeResult]) if (result.error) throw result.error;
+    for (const result of [staffResult,orderResult,customerResult,truckResult,routeOrderResult,routeResult,closingResult]) if (result.error) throw result.error;
     setStaff(staffResult.data || []);
     const alreadyAssigned = new Set((routeOrderResult.data || []).map((r:AnyRow)=>r.order_id));
     setOrders((orderResult.data || []).filter((o:AnyRow)=>!alreadyAssigned.has(o.id)));
     setCustomers(customerResult.data || []);
     setTrucks(truckResult.data || []);
     setRoutes(routeResult.data || []);
+    setClosings(closingResult.data || []);
     setLoading(false);
   }, []);
 
@@ -112,6 +115,10 @@ export default function RouteManagement() {
       <div className="panel-heading"><div><h3>Equipo y permisos</h3><p>Asigna responsabilidades a las cuentas que ya se registraron en Agua Lite</p></div></div>
       <p className="tiny-note">Cada trabajador debe crear su propia cuenta desde la pantalla de acceso. Después podrás activar aquí los permisos. No compartas la cuenta de administración.</p>
       <div className="table-wrap"><table><thead><tr><th>Persona</th>{roleOptions.map(r=><th key={r.code}>{r.label}</th>)}</tr></thead><tbody>{staff.map(s=><tr key={s.id}><td><b>{s.name}</b><span className="cell-sub">{s.email}</span></td>{roleOptions.map(r=><td key={r.code}><input aria-label={r.label+" para "+s.email} type="checkbox" checked={(s.roles || []).includes(r.code)} disabled={busy} onChange={e=>toggleRole(s.id,r.code,e.target.checked)}/></td>)}</tr>)}</tbody></table></div>
+    </section>
+    <section className="panel">
+      <div className="panel-heading"><div><h3>Cuadres de caja enviados</h3><p>Revisa el efectivo declarado por los conductores y las diferencias detectadas</p></div></div>
+      {closings.length ? <div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Esperado</th><th>Declarado</th><th>Diferencia</th><th>Estado</th></tr></thead><tbody>{closings.map(c=><tr key={c.id}><td>{new Date(c.closing_date+"T12:00:00-03:00").toLocaleDateString("es-CL",{timeZone:"America/Santiago"})}</td><td>{trucks.find(t=>t.id===c.truck_id)?.label || "Camión"}</td><td>{new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(Number(c.expected_cash||0))}</td><td>{new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(Number(c.declared_cash||0))}</td><td><b className={Number(c.cash_difference)===0?"clear":"debt"}>{new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(Number(c.cash_difference||0))}</b></td><td><span className={"status "+c.status}>{c.status==="submitted"?"Por revisar":c.status}</span></td></tr>)}</tbody></table></div> : <div className="empty-state">Todavía no se han recibido cierres de caja.</div>}
     </section>
     <section className="panel">
       <div className="panel-heading"><div><h3>Rutas recientes</h3><p>Seguimiento de rutas creadas</p></div></div>
