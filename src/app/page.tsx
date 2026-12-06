@@ -3,9 +3,11 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import DriverWorkspace from "@/components/DriverWorkspace";
+import RouteManagement from "@/components/RouteManagement";
 
 type Row = Record<string, any>;
-type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario" | "finanzas";
+type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario" | "finanzas" | "rutas";
 const supabase = createClient();
 const money = (value: number) => new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(Number(value || 0));
 const dateTime = (value?: string | null) => value ? new Intl.DateTimeFormat("es-CL", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Santiago" }).format(new Date(value)) : "Sin programar";
@@ -259,10 +261,13 @@ export default function Home() {
     {error&&<div className="alert error">{error}</div>}<button className="secondary-button" onClick={signOut}>Cerrar sesión</button>
   </section></main>;
 
+  if (!isAdmin && (roles.includes("driver") || roles.includes("helper"))) return <DriverWorkspace user={user} roles={roles} onSignOut={signOut}/>;
+
   const nav: {id:Tab;label:string;icon:string}[]=[
     {id:"resumen",label:"Resumen",icon:"⌂"},{id:"pedidos",label:"Pedidos",icon:"▤"},
     {id:"clientes",label:"Clientes",icon:"♙"},{id:"flota",label:"Flota",icon:"▰"},
-    {id:"inventario",label:"Inventario",icon:"▦"},{id:"finanzas",label:"Finanzas",icon:"$"}
+    {id:"inventario",label:"Inventario",icon:"▦"},{id:"finanzas",label:"Finanzas",icon:"$"},
+    ...(isAdmin?[{id:"rutas" as Tab,label:"Rutas y equipo",icon:"➤"}]:[])
   ];
 
   return <div className="app-shell">
@@ -375,6 +380,7 @@ export default function Home() {
           {containers.length?<div className="table-wrap"><table><thead><tr><th>Tipo</th><th>Estado</th><th>En planta</th></tr></thead><tbody>{containers.map((r,i)=><tr key={i}><td>{r.container_name}</td><td>{r.container_state==="full"?"Lleno":r.container_state==="empty"?"Vacío":"Dañado"}</td><td><b>{r.quantity}</b></td></tr>)}</tbody></table></div>:<div className="empty-state">No hay movimientos de envases todavía.</div>}
         </section>
       </div>}
+      {tab==="rutas"&&isAdmin&&<RouteManagement/>}
       {tab==="finanzas"&&<div className="stack-column">
         {(isAdmin||roles.includes("finance")||roles.includes("driver"))&&<section className="panel"><div className="panel-heading"><div><h3>Registrar gasto</h3><p>Asocia el gasto al negocio o a un camión</p></div></div>
           <form className="form-stack" onSubmit={recordExpense}>
