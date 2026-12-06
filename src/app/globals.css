@@ -108,3 +108,11 @@ button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.
  .driver-empty{margin:9vh 8px 0;padding:23px}
  .driver-stop-status{font-size:8px}
 }
+
+.driver-route-active{font-size:10px;font-weight:850;color:#047857;background:#dcfce7;border-radius:10px;padding:10px 12px;white-space:nowrap}
+.driver-cash-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.driver-cash-summary>div{background:#f8fafc;border:1px solid #edf2f6;border-radius:10px;padding:11px;display:grid;gap:6px}
+.driver-cash-summary span{font-size:9px;color:#64748b}
+.driver-cash-summary b{font-size:14px;color:#0f172a}
+.driver-closing-panel{border-color:#bae6fd}
+@media(max-width:650px){.driver-cash-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.driver-cash-summary b{font-size:12px}}
