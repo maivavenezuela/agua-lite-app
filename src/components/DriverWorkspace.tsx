@@ -57,7 +57,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
     if (!route) return;
     const next = stops.find((s: AnyRow) => !["delivered","not_delivered","cancelled"].includes(s.status)) || stops[0];
     setSelectedOrderId(next?.id || "");
-  }, [route?.id]);
+  }, [route, stops]);
 
   useEffect(() => {
     if (!stop) return;
@@ -74,7 +74,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
     setDebtAmount("");
     setDebtMethod("cash");
     setDebtReference("");
-  }, [stop?.id]);
+  }, [stop]);
 
   async function runAction(action: () => Promise<void>, success: string) {
     setBusy(true); setError(""); setNotice("");
