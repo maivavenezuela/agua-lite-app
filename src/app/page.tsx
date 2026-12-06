@@ -32,7 +32,13 @@ export default function Home() {
   const [containers,setContainers] = useState<Row[]>([]);
   const [expenses,setExpenses] = useState<Row[]>([]);
   const [expenseCategories,setExpenseCategories] = useState<Row[]>([]);
+  const [containerTypes,setContainerTypes] = useState<Row[]>([]);
   const [balances,setBalances] = useState<Row[]>([]);
+  const [orderForm,setOrderForm] = useState({customer_id:"",product_id:"",quantity:"1",requested_for:""});
+  const [expenseForm,setExpenseForm] = useState({category_id:"",truck_id:"",amount:"",description:"",method:"cash"});
+  const [openingForm,setOpeningForm] = useState({product_id:"",product_quantity:"0",container_type_id:"",full:"0",empty:"0",damaged:"0"});
+  const [loadForm,setLoadForm] = useState({truck_id:"",product_id:"",quantity:"1",container_type_id:"",container_quantity:"0"});
+  const [returnForm,setReturnForm] = useState({truck_id:"",product_id:"",product_quantity:"0",container_type_id:"",full:"0",empty:"0",damaged:"0"});
   const [customerForm,setCustomerForm] = useState({name:"",phone:"",customer_type:"hogar",zone_id:"",address:"",commune:"",reference:""});
 
   const loadData = useCallback(async () => {
@@ -53,7 +59,7 @@ export default function Home() {
     setRoles(roleCodes);
     if (!roleCodes.length) { setLoading(false); return; }
 
-    const [c,o,t,p,z,s,ct,e,ec,b] = await Promise.all([
+    const [c,o,t,p,z,s,ct,e,ec,b,types] = await Promise.all([
       supabase.from("al_customers").select("id,name,phone,customer_type,zone_id,created_at").order("created_at",{ascending:false}).limit(100),
       supabase.from("al_orders").select("id,order_number,status,total,requested_for,created_at,customer_id").order("created_at",{ascending:false}).limit(100),
       supabase.from("al_trucks").select("id,code,label,status,operational,plate").order("code"),
@@ -63,11 +69,12 @@ export default function Home() {
       supabase.from("al_container_balances").select("container_code,container_name,location_code,location_name,container_state,quantity").eq("location_code","PLANT"),
       supabase.from("al_expenses").select("id,amount,expense_date,description,truck_id,category_id").order("expense_date",{ascending:false}).limit(50),
       supabase.from("al_expense_categories").select("id,code,name,expense_class").eq("active",true).order("name"),
-      supabase.from("al_customer_balances").select("customer_id,balance")
+      supabase.from("al_customer_balances").select("customer_id,balance"),
+      supabase.from("al_container_types").select("id,code,name,capacity_liters").eq("active",true).order("capacity_liters")
     ]);
-    for (const result of [c,o,t,p,z,s,ct,e,ec,b]) if (result.error) throw result.error;
+    for (const result of [c,o,t,p,z,s,ct,e,ec,b,types]) if (result.error) throw result.error;
     setCustomers(c.data||[]); setOrders(o.data||[]); setTrucks(t.data||[]); setProducts(p.data||[]); setZones(z.data||[]);
-    setStock(s.data||[]); setContainers(ct.data||[]); setExpenses(e.data||[]); setExpenseCategories(ec.data||[]); setBalances(b.data||[]);
+    setStock(s.data||[]); setContainers(ct.data||[]); setExpenses(e.data||[]); setExpenseCategories(ec.data||[]); setBalances(b.data||[]); setContainerTypes(types.data||[]);
     setLoading(false);
   },[]);
 
@@ -129,6 +136,99 @@ export default function Home() {
       setCustomerForm({name:"",phone:"",customer_type:"hogar",zone_id:"",address:"",commune:"",reference:""});
       setNotice("Cliente registrado correctamente.");await loadData();
     } catch(e:any) {setError(e.message||"No se pudo registrar el cliente.");}
+    finally {setBusy(false);}
+  }
+
+  async function createOrder(event:FormEvent) {
+    event.preventDefault();setBusy(true);setError("");setNotice("");
+    try {
+      const {data,error:e}=await supabase.rpc("al_create_order",{
+        p_customer_id:orderForm.customer_id,
+        p_items:[{product_id:orderForm.product_id,quantity:Number(orderForm.quantity)}],
+        p_requested_for:orderForm.requested_for?new Date(orderForm.requested_for).toISOString():null,
+        p_channel:"manual",p_idempotency_key:crypto.randomUUID()
+      });
+      if(e) throw e;
+      setNotice("Pedido #"+(data?.order_id||"")+" creado. Total: "+money(Number(data?.total||0)));
+      setOrderForm({customer_id:"",product_id:"",quantity:"1",requested_for:""});
+      await loadData();
+    } catch(e:any) {setError(e.message||"No se pudo crear el pedido.");}
+    finally {setBusy(false);}
+  }
+
+  async function recordExpense(event:FormEvent) {
+    event.preventDefault();setBusy(true);setError("");setNotice("");
+    try {
+      const {error:e}=await supabase.rpc("al_record_expense",{
+        p_category_id:expenseForm.category_id,p_amount:Number(expenseForm.amount),
+        p_description:expenseForm.description,p_truck_id:expenseForm.truck_id||null,
+        p_payment_method:expenseForm.method,p_paid:true,p_idempotency_key:crypto.randomUUID()
+      });
+      if(e) throw e;
+      setNotice("Gasto registrado correctamente.");
+      setExpenseForm({category_id:"",truck_id:"",amount:"",description:"",method:"cash"});
+      await loadData();
+    } catch(e:any) {setError(e.message||"No se pudo registrar el gasto.");}
+    finally {setBusy(false);}
+  }
+
+  async function setOpeningInventory(event:FormEvent) {
+    event.preventDefault();setBusy(true);setError("");setNotice("");
+    try {
+      const productItems=openingForm.product_id&&Number(openingForm.product_quantity)>0
+        ?[{product_id:openingForm.product_id,quantity:Number(openingForm.product_quantity)}]:[];
+      const containerItems=openingForm.container_type_id?[
+        {container_type_id:openingForm.container_type_id,container_state:"full",quantity:Number(openingForm.full)},
+        {container_type_id:openingForm.container_type_id,container_state:"empty",quantity:Number(openingForm.empty)},
+        {container_type_id:openingForm.container_type_id,container_state:"damaged",quantity:Number(openingForm.damaged)}
+      ].filter(x=>x.quantity>0):[];
+      const {error:e}=await supabase.rpc("al_set_opening_inventory",{p_products:productItems,p_containers:containerItems});
+      if(e) throw e;
+      setNotice("Inventario inicial registrado. Los saldos ya aparecen en los movimientos de planta.");
+      await loadData();
+    } catch(e:any) {setError(e.message||"No se pudo establecer el inventario inicial.");}
+    finally {setBusy(false);}
+  }
+
+  async function loadTruck(event:FormEvent) {
+    event.preventDefault();setBusy(true);setError("");setNotice("");
+    try {
+      const productsToLoad=loadForm.product_id&&Number(loadForm.quantity)>0
+        ?[{product_id:loadForm.product_id,quantity:Number(loadForm.quantity)}]:[];
+      const containersToLoad=loadForm.container_type_id&&Number(loadForm.container_quantity)>0
+        ?[{container_type_id:loadForm.container_type_id,quantity:Number(loadForm.container_quantity)}]:[];
+      if(!productsToLoad.length&&!containersToLoad.length) throw new Error("Indica al menos un producto o botellón lleno.");
+      const {error:e}=await supabase.rpc("al_register_truck_load",{
+        p_truck_id:loadForm.truck_id,p_products:productsToLoad,p_full_containers:containersToLoad,
+        p_idempotency_key:crypto.randomUUID()
+      });
+      if(e) throw e;
+      setNotice("Carga registrada. El camión quedó en ruta.");
+      setLoadForm({truck_id:"",product_id:"",quantity:"1",container_type_id:"",container_quantity:"0"});
+      await loadData();
+    } catch(e:any) {setError(e.message||"No se pudo registrar la carga.");}
+    finally {setBusy(false);}
+  }
+
+  async function receiveReturn(event:FormEvent) {
+    event.preventDefault();setBusy(true);setError("");setNotice("");
+    try {
+      const productItems=returnForm.product_id&&Number(returnForm.product_quantity)>0
+        ?[{product_id:returnForm.product_id,quantity:Number(returnForm.product_quantity)}]:[];
+      const containerItems=returnForm.container_type_id?[
+        {container_type_id:returnForm.container_type_id,container_state:"full",quantity:Number(returnForm.full)},
+        {container_type_id:returnForm.container_type_id,container_state:"empty",quantity:Number(returnForm.empty)},
+        {container_type_id:returnForm.container_type_id,container_state:"damaged",quantity:Number(returnForm.damaged)}
+      ].filter(x=>x.quantity>0):[];
+      const {error:e}=await supabase.rpc("al_receive_truck_return",{
+        p_truck_id:returnForm.truck_id,p_products:productItems,p_containers:containerItems,
+        p_idempotency_key:crypto.randomUUID()
+      });
+      if(e) throw e;
+      setNotice("Devolución recibida en planta y camión disponible.");
+      setReturnForm({truck_id:"",product_id:"",product_quantity:"0",container_type_id:"",full:"0",empty:"0",damaged:"0"});
+      await loadData();
+    } catch(e:any) {setError(e.message||"No se pudo registrar la devolución.");}
     finally {setBusy(false);}
   }
 
@@ -213,13 +313,60 @@ export default function Home() {
           {customers.length?<div className="table-wrap"><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Tipo</th></tr></thead><tbody>{customers.map(c=><tr key={c.id}><td><b>{c.name}</b></td><td>{c.phone||"—"}</td><td>{c.customer_type}</td></tr>)}</tbody></table></div>:<div className="empty-state">No hay clientes registrados.</div>}
         </section>
       </div>}
-      {tab==="pedidos"&&<section className="panel"><div className="panel-heading"><div><h3>Pedidos</h3><p>Registro y seguimiento de solicitudes</p></div></div>
-        {orders.length?<div className="table-wrap"><table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha solicitada</th><th>Estado</th><th>Total</th></tr></thead><tbody>{orders.map(o=><tr key={o.id}><td><b>#{o.order_number}</b></td><td>{customerNames.get(o.customer_id)||"Cliente"}</td><td>{dateTime(o.requested_for)}</td><td><span className={"status "+o.status}>{o.status.replaceAll("_"," ")}</span></td><td><b>{money(o.total)}</b></td></tr>)}</tbody></table></div>:<div className="empty-state">Todavía no hay pedidos registrados.</div>}
-      </section>}
+      {tab==="pedidos"&&<div className="content-grid">
+        <section className="panel"><div className="panel-heading"><div><h3>Crear pedido</h3><p>El precio se calcula con la tarifa configurada</p></div></div>
+          <form className="form-stack" onSubmit={createOrder}>
+            <label>Cliente<select required value={orderForm.customer_id} onChange={e=>setOrderForm({...orderForm,customer_id:e.target.value})}><option value="">Seleccionar cliente</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.customer_type}</option>)}</select></label>
+            <label>Producto<select required value={orderForm.product_id} onChange={e=>setOrderForm({...orderForm,product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            <label>Cantidad<input required type="number" min="1" step="1" value={orderForm.quantity} onChange={e=>setOrderForm({...orderForm,quantity:e.target.value})}/></label>
+            <label>Fecha solicitada<input type="datetime-local" value={orderForm.requested_for} onChange={e=>setOrderForm({...orderForm,requested_for:e.target.value})}/></label>
+            <button className="primary-button" disabled={busy||!isAdmin&&!roles.includes("dispatch")||!customers.length}>Crear pedido</button>
+            <p className="tiny-note">Si el sistema no encuentra una tarifa para el producto, cliente y cantidad, no permitirá crear el pedido.</p>
+          </form>
+        </section>
+        <section className="panel"><div className="panel-heading"><div><h3>Pedidos</h3><p>Registro y seguimiento de solicitudes</p></div></div>
+          {orders.length?<div className="table-wrap"><table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha solicitada</th><th>Estado</th><th>Total</th></tr></thead><tbody>{orders.map(o=><tr key={o.id}><td><b>#{o.order_number}</b></td><td>{customerNames.get(o.customer_id)||"Cliente"}</td><td>{dateTime(o.requested_for)}</td><td><span className={"status "+o.status}>{o.status.replaceAll("_"," ")}</span></td><td><b>{money(o.total)}</b></td></tr>)}</tbody></table></div>:<div className="empty-state">Todavía no hay pedidos registrados.</div>}
+        </section>
+      </div>}
       {tab==="flota"&&<section className="panel"><div className="panel-heading"><div><h3>Flota de camiones</h3><p>Estado operativo y disponibilidad</p></div></div>
         <div className="truck-grid">{trucks.map(t=><article className="truck-card" key={t.id}><div className="truck-card-top"><span className="truck-icon">▰</span><span className={"status "+t.status}>{t.status==="on_route"?"En ruta":t.status==="maintenance"?"Mantención":t.status==="available"?"Disponible":"Inactivo"}</span></div><h3>{t.label}</h3><p>{t.plate||t.code}</p><div className="truck-stats"><div><b>{t.operational?"Sí":"No"}</b><small>Operativo</small></div><div><b>{t.status==="on_route"?"Ruta":"—"}</b><small>Estado</small></div><div><b>{t.code}</b><small>Código</small></div></div></article>)}</div>
       </section>}
       {tab==="inventario"&&<div className="stack-column">
+        {isAdmin&&<div className="content-grid">
+          <section className="panel"><div className="panel-heading"><div><h3>Inventario inicial</h3><p>Solo se registra una vez por producto y tipo de envase</p></div></div>
+            <form className="form-stack" onSubmit={setOpeningInventory}>
+              <label>Producto vendible<select value={openingForm.product_id} onChange={e=>setOpeningForm({...openingForm,product_id:e.target.value})}><option value="">Sin producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>Unidades iniciales del producto<input type="number" min="0" value={openingForm.product_quantity} onChange={e=>setOpeningForm({...openingForm,product_quantity:e.target.value})}/></label>
+              <label>Tipo de botellón<select value={openingForm.container_type_id} onChange={e=>setOpeningForm({...openingForm,container_type_id:e.target.value})}><option value="">Sin envases</option>{containerTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+              <label>Botellones llenos<input type="number" min="0" value={openingForm.full} onChange={e=>setOpeningForm({...openingForm,full:e.target.value})}/></label>
+              <label>Botellones vacíos<input type="number" min="0" value={openingForm.empty} onChange={e=>setOpeningForm({...openingForm,empty:e.target.value})}/></label>
+              <label>Botellones dañados<input type="number" min="0" value={openingForm.damaged} onChange={e=>setOpeningForm({...openingForm,damaged:e.target.value})}/></label>
+              <button className="primary-button" disabled={busy||(!openingForm.product_id&&!openingForm.container_type_id)}>Establecer inventario inicial</button>
+            </form>
+          </section>
+          <section className="panel"><div className="panel-heading"><div><h3>Cargar camión</h3><p>Traslada existencias de planta al camión</p></div></div>
+            <form className="form-stack" onSubmit={loadTruck}>
+              <label>Camión<select required value={loadForm.truck_id} onChange={e=>setLoadForm({...loadForm,truck_id:e.target.value})}><option value="">Seleccionar camión</option>{trucks.filter(t=>t.operational&&t.status==="available").map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+              <label>Producto<select value={loadForm.product_id} onChange={e=>setLoadForm({...loadForm,product_id:e.target.value})}><option value="">Sin producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>Cantidad de producto<input type="number" min="0" value={loadForm.quantity} onChange={e=>setLoadForm({...loadForm,quantity:e.target.value})}/></label>
+              <label>Tipo de botellón lleno<select value={loadForm.container_type_id} onChange={e=>setLoadForm({...loadForm,container_type_id:e.target.value})}><option value="">Sin botellones</option>{containerTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+              <label>Cantidad de botellones<input type="number" min="0" value={loadForm.container_quantity} onChange={e=>setLoadForm({...loadForm,container_quantity:e.target.value})}/></label>
+              <button className="primary-button" disabled={busy||!loadForm.truck_id}>Registrar carga</button>
+            </form>
+          </section>
+        </div>}
+        {isAdmin&&<section className="panel"><div className="panel-heading"><div><h3>Recibir camión en planta</h3><p>Registra productos sobrantes y botellones llenos, vacíos o dañados</p></div></div>
+          <form className="form-stack" onSubmit={receiveReturn}>
+            <label>Camión<select required value={returnForm.truck_id} onChange={e=>setReturnForm({...returnForm,truck_id:e.target.value})}><option value="">Seleccionar camión</option>{trucks.filter(t=>t.status==="on_route").map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+            <label>Producto sobrante<select value={returnForm.product_id} onChange={e=>setReturnForm({...returnForm,product_id:e.target.value})}><option value="">Sin producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            <label>Cantidad de producto sobrante<input type="number" min="0" value={returnForm.product_quantity} onChange={e=>setReturnForm({...returnForm,product_quantity:e.target.value})}/></label>
+            <label>Tipo de botellón<select value={returnForm.container_type_id} onChange={e=>setReturnForm({...returnForm,container_type_id:e.target.value})}><option value="">Sin envases</option>{containerTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+            <label>Llenos sobrantes<input type="number" min="0" value={returnForm.full} onChange={e=>setReturnForm({...returnForm,full:e.target.value})}/></label>
+            <label>Vacíos recogidos que regresan<input type="number" min="0" value={returnForm.empty} onChange={e=>setReturnForm({...returnForm,empty:e.target.value})}/></label>
+            <label>Dañados que regresan<input type="number" min="0" value={returnForm.damaged} onChange={e=>setReturnForm({...returnForm,damaged:e.target.value})}/></label>
+            <button className="primary-button" disabled={busy||!returnForm.truck_id}>Registrar devolución y cerrar recorrido</button>
+          </form>
+        </section>}
         <section className="panel"><div className="panel-heading"><div><h3>Catálogo de productos</h3><p>{products.length} productos activos configurados · existencias calculadas por movimientos</p></div></div>
           <div className="table-wrap"><table><thead><tr><th>Producto</th><th>SKU</th><th>Unidad</th></tr></thead><tbody>{products.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.sku}</td><td>{p.unit}</td></tr>)}</tbody></table></div>
           {stock.length?<div className="table-wrap"><table><thead><tr><th>Producto</th><th>Código</th><th>Disponible</th></tr></thead><tbody>{stock.map((r,i)=><tr key={i}><td><b>{r.product_name}</b></td><td>{r.sku}</td><td>{r.quantity}</td></tr>)}</tbody></table></div>:<div className="empty-state">No hay movimientos de stock todavía.</div>}
@@ -229,6 +376,16 @@ export default function Home() {
         </section>
       </div>}
       {tab==="finanzas"&&<div className="stack-column">
+        {(isAdmin||roles.includes("finance")||roles.includes("driver"))&&<section className="panel"><div className="panel-heading"><div><h3>Registrar gasto</h3><p>Asocia el gasto al negocio o a un camión</p></div></div>
+          <form className="form-stack" onSubmit={recordExpense}>
+            <label>Categoría<select required value={expenseForm.category_id} onChange={e=>setExpenseForm({...expenseForm,category_id:e.target.value})}><option value="">Seleccionar categoría</option>{expenseCategories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            <label>Camión (opcional)<select value={expenseForm.truck_id} onChange={e=>setExpenseForm({...expenseForm,truck_id:e.target.value})}><option value="">Gasto general</option>{trucks.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+            <label>Monto en CLP<input required type="number" min="1" step="1" value={expenseForm.amount} onChange={e=>setExpenseForm({...expenseForm,amount:e.target.value})}/></label>
+            <label>Descripción<input required value={expenseForm.description} onChange={e=>setExpenseForm({...expenseForm,description:e.target.value})}/></label>
+            <label>Método de pago<select value={expenseForm.method} onChange={e=>setExpenseForm({...expenseForm,method:e.target.value})}><option value="cash">Efectivo</option><option value="bank_transfer">Transferencia</option><option value="other">Otro</option></select></label>
+            <button className="primary-button" disabled={busy||!expenseForm.category_id}>Guardar gasto</button>
+          </form>
+        </section>}
         <div className="kpi-grid"><article className="kpi"><span>Deuda de clientes</span><strong>{money(totalDebt)}</strong><small>Calculada desde cargos y abonos</small></article><article className="kpi"><span>Gastos registrados</span><strong>{expenses.length}</strong><small>Últimos movimientos</small></article></div>
         <section className="panel"><div className="panel-heading"><div><h3>Categorías de gastos</h3><p>Clasificación financiera configurada</p></div></div>
           <div className="table-wrap"><table><thead><tr><th>Categoría</th><th>Clasificación</th></tr></thead><tbody>{expenseCategories.map(c=><tr key={c.id}><td><b>{c.name}</b></td><td>{c.expense_class==="financial"?"Financiero":c.expense_class==="operational"?"Operativo":"Otros"}</td></tr>)}</tbody></table></div>
