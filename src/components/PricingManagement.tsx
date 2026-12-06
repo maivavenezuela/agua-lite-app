@@ -4,7 +4,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatCLP, formatChileDateTime, getChileDateISO } from "@/lib/region";
 
-type AnyRow = Record<string, any>;
+type Product = { id: string; sku: string; name: string; unit: string; active: boolean };
+type HistoryEntry = { id: string; entity_type: "price_list" | "price_rule"; entity_id: string; action: "INSERT" | "UPDATE" | "DELETE"; old_data: Record<string, unknown> | null; new_data: Record<string, unknown> | null; changed_by: string | null; changed_at: string };
 type PriceList = {
   id: string; name: string; customer_type: string; priority: number;
   valid_from: string; valid_to: string | null; active: boolean;
@@ -36,8 +37,8 @@ const blankRule = (listId = "") => ({
 export default function PricingManagement() {
   const [lists, setLists] = useState<PriceList[]>([]);
   const [rules, setRules] = useState<PriceRule[]>([]);
-  const [products, setProducts] = useState<AnyRow[]>([]);
-  const [history, setHistory] = useState<AnyRow[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [selectedList, setSelectedList] = useState("");
   const [filterType, setFilterType] = useState("todos");
   const [listDraft, setListDraft] = useState(blankList());
@@ -71,8 +72,8 @@ export default function PricingManagement() {
       if (historyResult.error) throw historyResult.error;
       const nextLists = (listResult.data || []) as PriceList[];
       setLists(nextLists);
-      setProducts(productResult.data || []);
-      setHistory(historyResult.data || []);
+      setProducts((productResult.data || []) as Product[]);
+      setHistory((historyResult.data || []) as HistoryEntry[]);
       const nextSelected = nextLists.some((list) => list.id === selectedList)
         ? selectedList : nextLists[0]?.id || "";
       setSelectedList(nextSelected);
