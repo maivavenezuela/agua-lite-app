@@ -5,10 +5,11 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import DriverWorkspace from "@/components/DriverWorkspace";
 import RouteManagement from "@/components/RouteManagement";
+import PricingManagement from "@/components/PricingManagement";
 import { formatCLP, formatChileDateTime, getChileDateISO } from "@/lib/region";
 
 type Row = Record<string, any>;
-type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario" | "finanzas" | "rutas";
+type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario" | "finanzas" | "rutas" | "tarifas";
 const supabase = createClient();
 const money = formatCLP;
 const dateTime = formatChileDateTime;
@@ -269,7 +270,7 @@ export default function Home() {
     {id:"resumen",label:"Resumen",icon:"⌂"},{id:"pedidos",label:"Pedidos",icon:"▤"},
     {id:"clientes",label:"Clientes",icon:"♙"},{id:"flota",label:"Flota",icon:"▰"},
     {id:"inventario",label:"Inventario",icon:"▦"},{id:"finanzas",label:"Finanzas",icon:"$"},
-    ...(isAdmin?[{id:"rutas" as Tab,label:"Rutas y equipo",icon:"➤"}]:[])
+    ...(isAdmin?[{id:"rutas" as Tab,label:"Rutas y equipo",icon:"➤"},{id:"tarifas" as Tab,label:"Tarifas y precios",icon:"$"}]:[])
   ];
 
   return <div className="app-shell">
@@ -382,6 +383,7 @@ export default function Home() {
         </section>
       </div>}
       {tab==="rutas"&&isAdmin&&<RouteManagement/>}
+      {tab==="tarifas"&&isAdmin&&<PricingManagement/>}
       {tab==="finanzas"&&<div className="stack-column">
         {(isAdmin||roles.includes("finance")||roles.includes("driver"))&&<section className="panel"><div className="panel-heading"><div><h3>Registrar gasto</h3><p>Asocia el gasto al negocio o a un camión</p></div></div>
           <form className="form-stack" onSubmit={recordExpense}>
