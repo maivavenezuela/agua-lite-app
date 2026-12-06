@@ -52,6 +52,9 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   const stops: AnyRow[] = useMemo(() => route?.stops || [], [route]);
   const stop = stops.find((s: AnyRow) => s.id === selectedOrderId) || stops.find((s: AnyRow) => !["delivered","not_delivered","cancelled"].includes(s.status)) || stops[0];
   const isDriver = roles.includes("driver");
+  const completedStops = stops.filter((s:AnyRow)=>["delivered","partially_delivered","not_delivered"].includes(s.status)).length;
+  const pendingStops = stops.filter((s:AnyRow)=>!["delivered","partially_delivered","not_delivered","cancelled"].includes(s.status)).length;
+  const progress = stops.length ? Math.round((completedStops / stops.length) * 100) : 0;
   const deliveredValue = useMemo(() => (stop?.items || []).reduce((sum: number, item: AnyRow) => sum + Number(lineValues[item.order_item_id]?.delivered || 0) * Number(item.unit_price || 0), 0), [stop, lineValues]);
 
   useEffect(() => {
@@ -188,16 +191,34 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   return <main className="driver-shell">
     <header className="driver-top"><div><div className="brand-mark">AGUA<span>LITE</span></div><p className="driver-subtitle">REPARTO · SANTIAGO DE CHILE</p></div><div className="driver-account"><span>{user.user_metadata?.full_name?.trim() || "Equipo Agua Lite"}</span><button className="driver-logout" onClick={onSignOut}>Salir</button></div></header>
     {error && <div className="alert error">{error}</div>}{notice && <div className="alert success">{notice}</div>}
-    <section className="driver-hero">
-      <div><p className="eyebrow">TU JORNADA</p><h1>{route.truck.label}</h1><p>{route.truck.plate || route.truck.code} · {dateCL(route.route_date)} · {isDriver ? "Conductor" : "Ayudante"}</p></div>
-      <span className={"driver-route-state " + route.status}>{statusLabel[route.status] || route.status}</span>
+    <section className="driver-hero driver-home-hero">
+      <div className="driver-home-copy">
+        <p className="eyebrow">INICIO DEL CONDUCTOR · {dateCL(route.route_date)}</p>
+        <h1>Hola, {user.user_metadata?.full_name?.trim()?.split(" ")[0] || (isDriver ? "conductor" : "equipo")} 👋</h1>
+        <p>Esta es tu jornada. Revisa tu ruta y registra cada entrega desde aquí.</p>
+        <div className="driver-home-meta"><span>🚚 {route.truck.label}</span><span>{route.truck.plate || route.truck.code}</span><span>{isDriver ? "Conductor" : "Ayudante"}</span></div>
+      </div>
+      <div className="driver-home-status">
+        <span className={"driver-route-state " + route.status}>{statusLabel[route.status] || route.status}</span>
+        {route.status !== "on_route" && route.status !== "closed" ? <button className="driver-start-button" disabled={busy} onClick={()=>setRouteStatus("on_route")}>{busy ? "Iniciando…" : "Iniciar recorrido →"}</button> : route.status === "on_route" ? <a className="driver-start-button" href="#driver-route">Continuar recorrido →</a> : <span className="driver-closed-note">Jornada finalizada</span>}
+      </div>
     </section>
-    <div className="driver-stats">
-      <article><strong>{stops.length}</strong><span>Paradas</span></article>
-      <article><strong>{stops.filter((s:AnyRow)=>["delivered","partially_delivered","not_delivered"].includes(s.status)).length}</strong><span>Visitadas</span></article>
-      <article><strong>{stops.filter((s:AnyRow)=>!["delivered","partially_delivered","not_delivered","cancelled"].includes(s.status)).length}</strong><span>Pendientes</span></article>
+    <div className="driver-stats driver-home-stats">
+      <article><span>Paradas asignadas</span><strong>{stops.length}</strong><small>En tu ruta de hoy</small></article>
+      <article><span>Visitadas</span><strong>{completedStops}</strong><small>Entregas registradas</small></article>
+      <article><span>Por visitar</span><strong>{pendingStops}</strong><small>Clientes pendientes</small></article>
     </div>
-    <section className="driver-panel">
+    <section className="driver-home-progress">
+      <div><b>Progreso de tu ruta</b><strong>{progress}%</strong></div>
+      <div className="driver-progress-track"><span style={{width: progress + "%"}}/></div>
+      <nav aria-label="Accesos rápidos" className="driver-quick-links">
+        <a href="#driver-route"><span>🧭</span> Mi ruta</a>
+        <a href="#driver-delivery"><span>📦</span> Entregas</a>
+        <a href="#driver-stock"><span>🚰</span> Mi carga</a>
+        <a href="#driver-expenses"><span>🧾</span> Gastos</a>
+      </nav>
+    </section>
+    <section className="driver-panel" id="driver-route">
       <div className="driver-section-head"><div><h2>Mi ruta</h2><p>Clientes y pedidos asignados</p></div>{route.status !== "on_route" ? <button className="primary-button" disabled={busy} onClick={()=>setRouteStatus("on_route")}>Iniciar recorrido</button> : <span className="driver-route-active">Recorrido activo</span>}</div>
       {routes.length > 1 && <label className="driver-label">Otra ruta asignada<select value={String(routeIndex)} onChange={e=>setRouteIndex(Number(e.target.value))}>{routes.map((r:AnyRow,i:number)=><option key={r.id} value={i}>{dateCL(r.route_date)} · {r.truck.label}</option>)}</select></label>}
       <div className="driver-stop-list">{stops.map((s:AnyRow,i:number)=><button key={s.id} className={"driver-stop " + (stop?.id===s.id?"selected":"")} onClick={()=>setSelectedOrderId(s.id)}><span className="driver-stop-number">{i+1}</span><span className="driver-stop-main"><b>{s.customer.name}</b><small>Pedido #{s.order_number} · {s.address?.commune || "Santiago"}</small></span><span className={"driver-stop-status " + s.status}>{statusLabel[s.status] || s.status}</span></button>)}</div>
@@ -217,7 +238,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
         <p className="tiny-note">El sistema guardará el efectivo esperado, el declarado y la diferencia para revisión de administración. El camión quedará pendiente de recepción en planta.</p>
       </form>
     </section>}
-    {stop && <section className="driver-panel">
+    {stop && <section className="driver-panel" id="driver-delivery">
       <div className="driver-section-head"><div><p className="eyebrow">PARADA {stop.route_order}</p><h2>{stop.customer.name}</h2><p>Pedido #{stop.order_number} · {stop.customer.customer_type}</p></div><strong className="driver-order-total">{moneyCLP(stop.total)}</strong></div>
       <div className="driver-contact">
         <div><b>Dirección</b><span>{stop.address?.address || "Dirección no registrada"}{stop.address?.commune ? ", " + stop.address.commune : ""}</span>{stop.address?.reference && <small>Referencia: {stop.address.reference}</small>}</div>
@@ -240,11 +261,11 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
         <button className="secondary-button" disabled={busy || Number(debtAmount)<=0}>Registrar abono anterior</button>
       </form>}
     </section>}
-    <section className="driver-panel">
+    <section className="driver-panel" id="driver-stock">
       <div className="driver-section-head"><div><h2>Inventario del camión</h2><p>Existencias cargadas para esta ruta</p></div></div>
       <div className="driver-stock-grid">{(route.stock || []).map((item:AnyRow)=><div key={item.product_id}><b>{item.quantity}</b><span>{item.name}</span></div>)}{(route.containers || []).map((item:AnyRow)=><div key={item.container_type_id+item.state}><b>{item.quantity}</b><span>{item.name} · {item.state==="full"?"Llenos":item.state==="empty"?"Vacíos":"Dañados"}</span></div>)}</div>
     </section>
-    {route.status === "on_route" && <section className="driver-panel">
+    {route.status === "on_route" && <section className="driver-panel" id="driver-expenses">
       <div className="driver-section-head"><div><h2>Gastos del camión</h2><p>Registra combustible, peajes u otros gastos autorizados en CLP</p></div></div>
       <form className="driver-form" onSubmit={submitExpense}>
         <label className="driver-label">Categoría<select required value={expenseCategory} onChange={e=>setExpenseCategory(e.target.value)}><option value="">Seleccionar categoría</option>{(workspace.expense_categories || []).map((c:AnyRow)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -255,4 +276,37 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
     </section>}
     <footer className="driver-footer">Agua Lite · Operación en Chile · Pesos chilenos (CLP) · Hora de Santiago</footer>
   </main>;
+}
+
+/* Conductor: inicio de jornada y accesos rápidos */
+.driver-home-hero{align-items:stretch;gap:22px;background:linear-gradient(125deg,#082f49 0%,#075985 58%,#0e7490 100%);padding:26px}
+.driver-home-copy{min-width:0;flex:1}
+.driver-home-copy h1{font-size:29px;line-height:1.15;margin:0 0 8px;letter-spacing:-.05em}
+.driver-home-copy>p:not(.eyebrow){font-size:12px;color:#d5edf8;line-height:1.6;margin:0}
+.driver-home-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.driver-home-meta span{font-size:10px;font-weight:750;color:#e0f2fe;background:#ffffff18;border:1px solid #ffffff25;border-radius:8px;padding:7px 9px}
+.driver-home-status{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:14px}
+.driver-start-button{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:11px;background:#fff;color:#075985;text-decoration:none;padding:13px 17px;font-size:12px;font-weight:900;white-space:nowrap;box-shadow:0 7px 18px #082f4933}
+.driver-start-button:disabled{opacity:.6}
+.driver-closed-note{font-size:11px;color:#d1fae5;font-weight:800}
+.driver-home-stats article{min-height:112px;align-content:center}
+.driver-home-stats article strong{font-size:30px;margin:4px 0}
+.driver-home-stats article small{font-size:9px;color:#94a3b8}
+.driver-home-progress{background:#fff;border:1px solid #e3eaf0;border-radius:17px;padding:17px 19px;margin:0 0 14px;box-shadow:0 4px 14px #0f172a06}
+.driver-home-progress>div:first-child{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:10px}
+.driver-home-progress>div:first-child strong{color:#0369a1;font-size:13px}
+.driver-progress-track{height:8px;background:#eaf2f7;border-radius:20px;overflow:hidden}
+.driver-progress-track span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#06b6d4,#0284c7);transition:width .25s ease}
+.driver-quick-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+.driver-quick-links a{display:flex;align-items:center;justify-content:center;gap:7px;padding:11px 8px;background:#f5f9fc;border:1px solid #e5edf3;border-radius:10px;text-decoration:none;color:#164e63;font-size:10px;font-weight:850}
+.driver-quick-links a:hover{background:#e0f2fe;border-color:#bae6fd}
+@media(max-width:650px){
+ .driver-home-hero{flex-direction:column;padding:19px;gap:17px}
+ .driver-home-copy h1{font-size:24px}
+ .driver-home-status{align-items:stretch;flex-direction:row;flex-wrap:wrap}
+ .driver-start-button{flex:1}
+ .driver-home-stats article{min-height:98px;padding:11px}
+ .driver-home-stats article strong{font-size:25px}
+ .driver-quick-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .driver-quick-links a{justify-content:flex-start;padding:12px}
 }
