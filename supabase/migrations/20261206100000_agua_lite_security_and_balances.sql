@@ -16,11 +16,7 @@ $$;
 revoke all on function private.al_has_role(text[]) from public, anon;
 grant execute on function private.al_has_role(text[]) to authenticated;
 
--- Move internal role catalogue and helper out of the exposed API schema.
-alter table public.al_roles set schema private;
-drop function if exists public.al_has_role(text[]);
-
--- Replace broad overlapping SELECT policies with non-overlapping staff/admin policies.
+-- Drop old policies before replacing the helper function they depend on.
 do $$
 declare t text;
 begin
@@ -37,6 +33,28 @@ begin
  ] loop
   execute format('drop policy if exists staff_select on public.%I',t);
   execute format('drop policy if exists admin_manage on public.%I',t);
+ end loop;
+end $$;
+
+-- Move internal role catalogue and helper out of the exposed API schema.
+drop function if exists public.al_has_role(text[]);
+alter table public.al_roles set schema private;
+
+-- Recreate non-overlapping staff/admin policies using the private helper.
+do $$
+declare t text;
+begin
+ foreach t in array array[
+ 'al_user_roles','al_zones','al_customers','al_customer_addresses','al_product_categories','al_products',
+ 'al_price_lists','al_price_rules','al_trucks','al_truck_assignments','al_inventory_locations',
+ 'al_stock_movements','al_container_types','al_container_movements','al_customer_container_loans',
+ 'al_orders','al_order_items','al_order_events','al_routes','al_route_orders','al_deliveries',
+ 'al_delivery_items','al_customer_charges','al_customer_payments','al_payment_allocations',
+ 'al_cash_movements','al_expense_categories','al_expenses','al_suppliers','al_purchases',
+ 'al_purchase_items','al_supplier_payments','al_supplier_payment_allocations','al_obligations',
+ 'al_obligation_installments','al_obligation_payments','al_truck_closings',
+ 'al_closing_container_counts','al_audit_events','al_attachments'
+ ] loop
   execute format(
    'create policy staff_select on public.%I for select to authenticated using (private.al_has_role(array[''dispatch'',''finance'',''plant_supervisor'']))',
    t
