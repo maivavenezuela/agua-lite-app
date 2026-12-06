@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import DriverWorkspace from "@/components/DriverWorkspace";
 import RouteManagement from "@/components/RouteManagement";
 import PricingManagement from "@/components/PricingManagement";
+import ProductCart, { ProductCartLine } from "@/components/ProductCart";
 import { formatCLP, formatChileDateTime, getChileDateISO } from "@/lib/region";
 
 type Row = Record<string, any>;
@@ -38,11 +39,16 @@ export default function Home() {
   const [expenseCategories,setExpenseCategories] = useState<Row[]>([]);
   const [containerTypes,setContainerTypes] = useState<Row[]>([]);
   const [balances,setBalances] = useState<Row[]>([]);
-  const [orderForm,setOrderForm] = useState({customer_id:"",product_id:"",quantity:"1",requested_for:""});
+  const [orderForm,setOrderForm] = useState({customer_id:"",requested_for:""});
+  const [orderItems,setOrderItems] = useState<ProductCartLine[]>([]);
+  const [orderPricePreview,setOrderPricePreview] = useState<Record<string,number|null>>({});
   const [expenseForm,setExpenseForm] = useState({category_id:"",truck_id:"",amount:"",description:"",method:"cash"});
-  const [openingForm,setOpeningForm] = useState({product_id:"",product_quantity:"0",container_type_id:"",full:"0",empty:"0",damaged:"0"});
-  const [loadForm,setLoadForm] = useState({truck_id:"",product_id:"",quantity:"1",container_type_id:"",container_quantity:"0"});
-  const [returnForm,setReturnForm] = useState({truck_id:"",product_id:"",product_quantity:"0",container_type_id:"",full:"0",empty:"0",damaged:"0"});
+  const [openingForm,setOpeningForm] = useState({container_type_id:"",full:"0",empty:"0",damaged:"0"});
+  const [openingProductItems,setOpeningProductItems] = useState<ProductCartLine[]>([]);
+  const [loadForm,setLoadForm] = useState({truck_id:"",container_type_id:"",container_quantity:"0"});
+  const [loadProductItems,setLoadProductItems] = useState<ProductCartLine[]>([]);
+  const [returnForm,setReturnForm] = useState({truck_id:"",container_type_id:"",full:"0",empty:"0",damaged:"0"});
+  const [returnProductItems,setReturnProductItems] = useState<ProductCartLine[]>([]);
   const [customerForm,setCustomerForm] = useState({name:"",phone:"",customer_type:"hogar",zone_id:"",address:"",commune:"",reference:""});
 
   const loadData = useCallback(async () => {
@@ -107,6 +113,23 @@ export default function Home() {
   const todaySales = orders.filter(o=>(o.created_at||"").slice(0,10)===today && o.status==="delivered").reduce((sum,o)=>sum+Number(o.total||0),0);
   const openOrders = orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;
   const customerNames = useMemo(()=>new Map(customers.map(c=>[c.id,c.name])),[customers]);
+  const selectedOrderCustomer = customers.find(c=>c.id===orderForm.customer_id);
+  useEffect(()=>{
+    let active=true;
+    async function preview(){
+      if(!selectedOrderCustomer || !orderItems.length){setOrderPricePreview({});return;}
+      const entries=await Promise.all(orderItems.map(async line=>{
+        if(!line.product_id || Number(line.quantity)<1) return [line.product_id,null] as const;
+        const {data,error}=await supabase.rpc("al_get_price",{p_customer_type:selectedOrderCustomer.customer_type,p_product_id:line.product_id,p_quantity:Number(line.quantity),p_for_date:getChileDateISO()});
+        return [line.product_id,error||data===null?null:Number(data)] as const;
+      }));
+      if(active) setOrderPricePreview(Object.fromEntries(entries));
+    }
+    preview().catch(()=>{if(active)setOrderPricePreview({});});
+    return ()=>{active=false;};
+  },[selectedOrderCustomer?.id,selectedOrderCustomer?.customer_type,orderItems]);
+  const orderPreviewTotal=orderItems.reduce((sum,line)=>sum+(orderPricePreview[line.product_id]??0)*Number(line.quantity||0),0);
+  const orderPreviewReady=orderItems.length>0&&orderItems.every(line=>line.product_id&&orderPricePreview[line.product_id]!==undefined&&orderPricePreview[line.product_id]!==null);
   const displayName = user?.user_metadata?.full_name?.trim() || "Equipo Agua Lite";
 
   async function handleAuth(event:FormEvent) {
@@ -149,13 +172,13 @@ export default function Home() {
     try {
       const {data,error:e}=await supabase.rpc("al_create_order",{
         p_customer_id:orderForm.customer_id,
-        p_items:[{product_id:orderForm.product_id,quantity:Number(orderForm.quantity)}],
+        p_items:orderItems.filter(line=>line.product_id&&Number(line.quantity)>0).map(line=>({product_id:line.product_id,quantity:Number(line.quantity)})),
         p_requested_for:orderForm.requested_for?new Date(orderForm.requested_for).toISOString():null,
         p_channel:"manual",p_idempotency_key:crypto.randomUUID()
       });
       if(e) throw e;
       setNotice("Pedido #"+(data?.order_id||"")+" creado. Total: "+money(Number(data?.total||0)));
-      setOrderForm({customer_id:"",product_id:"",quantity:"1",requested_for:""});
+      setOrderForm({customer_id:"",requested_for:""}); setOrderItems([]); setOrderPricePreview({});
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo crear el pedido.");}
     finally {setBusy(false);}
@@ -180,8 +203,7 @@ export default function Home() {
   async function setOpeningInventory(event:FormEvent) {
     event.preventDefault();setBusy(true);setError("");setNotice("");
     try {
-      const productItems=openingForm.product_id&&Number(openingForm.product_quantity)>0
-        ?[{product_id:openingForm.product_id,quantity:Number(openingForm.product_quantity)}]:[];
+      const productItems=openingProductItems.filter(line=>line.product_id&&Number(line.quantity)>0).map(line=>({product_id:line.product_id,quantity:Number(line.quantity)}));
       const containerItems=openingForm.container_type_id?[
         {container_type_id:openingForm.container_type_id,container_state:"full",quantity:Number(openingForm.full)},
         {container_type_id:openingForm.container_type_id,container_state:"empty",quantity:Number(openingForm.empty)},
@@ -189,7 +211,7 @@ export default function Home() {
       ].filter(x=>x.quantity>0):[];
       const {error:e}=await supabase.rpc("al_set_opening_inventory",{p_products:productItems,p_containers:containerItems});
       if(e) throw e;
-      setNotice("Inventario inicial registrado. Los saldos ya aparecen en los movimientos de planta.");
+      setNotice("Inventario inicial registrado. Los saldos ya aparecen en los movimientos de planta."); setOpeningProductItems([]);
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo establecer el inventario inicial.");}
     finally {setBusy(false);}
@@ -198,8 +220,7 @@ export default function Home() {
   async function loadTruck(event:FormEvent) {
     event.preventDefault();setBusy(true);setError("");setNotice("");
     try {
-      const productsToLoad=loadForm.product_id&&Number(loadForm.quantity)>0
-        ?[{product_id:loadForm.product_id,quantity:Number(loadForm.quantity)}]:[];
+      const productsToLoad=loadProductItems.filter(line=>line.product_id&&Number(line.quantity)>0).map(line=>({product_id:line.product_id,quantity:Number(line.quantity)}));
       const containersToLoad=loadForm.container_type_id&&Number(loadForm.container_quantity)>0
         ?[{container_type_id:loadForm.container_type_id,quantity:Number(loadForm.container_quantity)}]:[];
       if(!productsToLoad.length&&!containersToLoad.length) throw new Error("Indica al menos un producto o botellón lleno.");
@@ -209,7 +230,7 @@ export default function Home() {
       });
       if(e) throw e;
       setNotice("Carga registrada. El camión quedó en ruta.");
-      setLoadForm({truck_id:"",product_id:"",quantity:"1",container_type_id:"",container_quantity:"0"});
+      setLoadForm({truck_id:"",container_type_id:"",container_quantity:"0"}); setLoadProductItems([]);
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo registrar la carga.");}
     finally {setBusy(false);}
@@ -218,8 +239,7 @@ export default function Home() {
   async function receiveReturn(event:FormEvent) {
     event.preventDefault();setBusy(true);setError("");setNotice("");
     try {
-      const productItems=returnForm.product_id&&Number(returnForm.product_quantity)>0
-        ?[{product_id:returnForm.product_id,quantity:Number(returnForm.product_quantity)}]:[];
+      const productItems=returnProductItems.filter(line=>line.product_id&&Number(line.quantity)>0).map(line=>({product_id:line.product_id,quantity:Number(line.quantity)}));
       const containerItems=returnForm.container_type_id?[
         {container_type_id:returnForm.container_type_id,container_state:"full",quantity:Number(returnForm.full)},
         {container_type_id:returnForm.container_type_id,container_state:"empty",quantity:Number(returnForm.empty)},
@@ -231,7 +251,7 @@ export default function Home() {
       });
       if(e) throw e;
       setNotice("Devolución recibida en planta y camión disponible.");
-      setReturnForm({truck_id:"",product_id:"",product_quantity:"0",container_type_id:"",full:"0",empty:"0",damaged:"0"});
+      setReturnForm({truck_id:"",container_type_id:"",full:"0",empty:"0",damaged:"0"}); setReturnProductItems([]);
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo registrar la devolución.");}
     finally {setBusy(false);}
@@ -324,11 +344,11 @@ export default function Home() {
         <section className="panel"><div className="panel-heading"><div><h3>Crear pedido</h3><p>El precio se calcula con la tarifa configurada</p></div></div>
           <form className="form-stack" onSubmit={createOrder}>
             <label>Cliente<select required value={orderForm.customer_id} onChange={e=>setOrderForm({...orderForm,customer_id:e.target.value})}><option value="">Seleccionar cliente</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.customer_type}</option>)}</select></label>
-            <label>Producto<select required value={orderForm.product_id} onChange={e=>setOrderForm({...orderForm,product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-            <label>Cantidad<input required type="number" min="1" step="1" value={orderForm.quantity} onChange={e=>setOrderForm({...orderForm,quantity:e.target.value})}/></label>
+            <ProductCart title="Carrito del pedido" products={products} items={orderItems} onChange={setOrderItems}/>
+            {orderItems.length>0&&<div className="cart-summary"><div><span>Productos agregados</span><b>{orderItems.length}</b></div>{orderItems.map((line,i)=><div key={i}><span>{products.find(p=>p.id===line.product_id)?.name||"Selecciona producto"} × {line.quantity}</span><b>{line.product_id&&orderPricePreview[line.product_id]!=null?money(orderPricePreview[line.product_id]*Number(line.quantity)): "Tarifa pendiente"}</b></div>)}<div className="cart-total"><span>Total estimado</span><strong>{orderPreviewReady?money(orderPreviewTotal):"Completa productos y cantidades"}</strong></div></div>}
             <label>Fecha solicitada<input type="datetime-local" value={orderForm.requested_for} onChange={e=>setOrderForm({...orderForm,requested_for:e.target.value})}/></label>
-            <button className="primary-button" disabled={busy||!isAdmin&&!roles.includes("dispatch")||!customers.length}>Crear pedido</button>
-            <p className="tiny-note">Si el sistema no encuentra una tarifa para el producto, cliente y cantidad, no permitirá crear el pedido.</p>
+            <button className="primary-button" disabled={busy||!isAdmin&&!roles.includes("dispatch")||!customers.length||!orderPreviewReady}>Crear pedido</button>
+            <p className="tiny-note">Puedes agregar varios productos al mismo pedido. Si falta una tarifa para cualquiera de ellos, el sistema no permitirá confirmarlo.</p>
           </form>
         </section>
         <section className="panel"><div className="panel-heading"><div><h3>Pedidos</h3><p>Registro y seguimiento de solicitudes</p></div></div>
@@ -342,8 +362,7 @@ export default function Home() {
         {isAdmin&&<div className="content-grid">
           <section className="panel"><div className="panel-heading"><div><h3>Inventario inicial</h3><p>Solo se registra una vez por producto y tipo de envase</p></div></div>
             <form className="form-stack" onSubmit={setOpeningInventory}>
-              <label>Producto vendible<select value={openingForm.product_id} onChange={e=>setOpeningForm({...openingForm,product_id:e.target.value})}><option value="">Sin producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-              <label>Unidades iniciales del producto<input type="number" min="0" value={openingForm.product_quantity} onChange={e=>setOpeningForm({...openingForm,product_quantity:e.target.value})}/></label>
+              <ProductCart title="Productos de inventario inicial" products={products} items={openingProductItems} onChange={setOpeningProductItems} quantityLabel="Unidades"/>
               <label>Tipo de botellón<select value={openingForm.container_type_id} onChange={e=>setOpeningForm({...openingForm,container_type_id:e.target.value})}><option value="">Sin envases</option>{containerTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
               <label>Botellones llenos<input type="number" min="0" value={openingForm.full} onChange={e=>setOpeningForm({...openingForm,full:e.target.value})}/></label>
               <label>Botellones vacíos<input type="number" min="0" value={openingForm.empty} onChange={e=>setOpeningForm({...openingForm,empty:e.target.value})}/></label>
@@ -354,8 +373,7 @@ export default function Home() {
           <section className="panel"><div className="panel-heading"><div><h3>Cargar camión</h3><p>Traslada existencias de planta al camión</p></div></div>
             <form className="form-stack" onSubmit={loadTruck}>
               <label>Camión<select required value={loadForm.truck_id} onChange={e=>setLoadForm({...loadForm,truck_id:e.target.value})}><option value="">Seleccionar camión</option>{trucks.filter(t=>t.operational&&t.status==="available").map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-              <label>Producto<select value={loadForm.product_id} onChange={e=>setLoadForm({...loadForm,product_id:e.target.value})}><option value="">Sin producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-              <label>Cantidad de producto<input type="number" min="0" value={loadForm.quantity} onChange={e=>setLoadForm({...loadForm,quantity:e.target.value})}/></label>
+              <ProductCart title="Productos que se cargarán al camión" products={products} items={loadProductItems} onChange={setLoadProductItems} quantityLabel="Unidades"/>
               <label>Tipo de botellón lleno<select value={loadForm.container_type_id} onChange={e=>setLoadForm({...loadForm,container_type_id:e.target.value})}><option value="">Sin botellones</option>{containerTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
               <label>Cantidad de botellones<input type="number" min="0" value={loadForm.container_quantity} onChange={e=>setLoadForm({...loadForm,container_quantity:e.target.value})}/></label>
               <button className="primary-button" disabled={busy||!loadForm.truck_id}>Registrar carga</button>
@@ -365,8 +383,7 @@ export default function Home() {
         {isAdmin&&<section className="panel"><div className="panel-heading"><div><h3>Recibir camión en planta</h3><p>Registra productos sobrantes y botellones llenos, vacíos o dañados</p></div></div>
           <form className="form-stack" onSubmit={receiveReturn}>
             <label>Camión<select required value={returnForm.truck_id} onChange={e=>setReturnForm({...returnForm,truck_id:e.target.value})}><option value="">Seleccionar camión</option>{trucks.filter(t=>t.status==="on_route").map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
-            <label>Producto sobrante<select value={returnForm.product_id} onChange={e=>setReturnForm({...returnForm,product_id:e.target.value})}><option value="">Sin producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-            <label>Cantidad de producto sobrante<input type="number" min="0" value={returnForm.product_quantity} onChange={e=>setReturnForm({...returnForm,product_quantity:e.target.value})}/></label>
+            <ProductCart title="Productos sobrantes que regresan a planta" products={products} items={returnProductItems} onChange={setReturnProductItems} quantityLabel="Unidades"/>
             <label>Tipo de botellón<select value={returnForm.container_type_id} onChange={e=>setReturnForm({...returnForm,container_type_id:e.target.value})}><option value="">Sin envases</option>{containerTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
             <label>Llenos sobrantes<input type="number" min="0" value={returnForm.full} onChange={e=>setReturnForm({...returnForm,full:e.target.value})}/></label>
             <label>Vacíos recogidos que regresan<input type="number" min="0" value={returnForm.empty} onChange={e=>setReturnForm({...returnForm,empty:e.target.value})}/></label>
