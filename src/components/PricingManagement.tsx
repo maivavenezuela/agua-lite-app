@@ -261,10 +261,10 @@ export default function PricingManagement() {
     setShowRuleForm(true); setShowListForm(false);
   }
 
-  const historyLabel = (entry: AnyRow) => {
+  const historyLabel = (entry: HistoryEntry) => {
     const data = entry.new_data || entry.old_data || {};
-    if (entry.entity_type === "price_list") return data.name || "Lista de precios";
-    return productNames.get(data.product_id) || "Regla de producto";
+    if (entry.entity_type === "price_list") return typeof data.name === "string" ? data.name : "Lista de precios";
+    return productNames.get(typeof data.product_id === "string" ? data.product_id : "") || "Regla de producto";
   };
 
   return (
@@ -355,8 +355,8 @@ export default function PricingManagement() {
             const after = entry.new_data || {};
             const snapshot = entry.action === "DELETE" ? before : after;
             const changed = entry.entity_type === "price_rule"
-              ? (snapshot.min_quantity || 1) + "–" + (snapshot.max_quantity ?? "∞") + " u. · " + formatCLP(Number(snapshot.unit_price || 0))
-              : (snapshot.customer_type || "");
+              ? String(snapshot.min_quantity ?? 1) + "–" + String(snapshot.max_quantity ?? "∞") + " u. · " + formatCLP(Number(snapshot.unit_price ?? 0))
+              : String(snapshot.customer_type ?? "");
             return <tr key={entry.id}><td>{formatChileDateTime(entry.changed_at)}</td><td><b>{historyLabel(entry)}</b><span className="cell-sub">{entry.entity_type === "price_list" ? "Lista de precios" : "Regla de producto"}</span></td><td>{entry.action === "INSERT" ? "Creación" : entry.action === "UPDATE" ? "Edición" : "Eliminación"}</td><td><span title={entry.changed_by || ""}>{entry.changed_by ? String(entry.changed_by).slice(0, 8) : "Sistema"}</span></td><td>{changed}</td></tr>;
           })}
         </tbody></table></div> : <div className="empty-state">Todavía no hay cambios registrados.</div>}
