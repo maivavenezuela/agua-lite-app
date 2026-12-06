@@ -3,11 +3,12 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { formatCLP, formatChileDate } from "@/lib/region";
 
 type AnyRow = Record<string, any>;
 const supabase = createClient();
-const moneyCLP = (value: number) => new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(Number(value || 0));
-const dateCL = (value?: string | null) => value ? new Intl.DateTimeFormat("es-CL", { dateStyle: "medium", timeZone: "America/Santiago" }).format(new Date(value + (value.length === 10 ? "T12:00:00-03:00" : ""))) : "Hoy";
+const moneyCLP = formatCLP;
+const dateCL = (value?: string | null) => value ? formatChileDate(value) : "Hoy";
 const statusLabel: Record<string,string> = { planned:"Planificada", loading:"En carga", on_route:"En ruta", closed:"Cerrada", pending:"Pendiente", assigned:"Asignado", partially_delivered:"Entrega parcial", delivered:"Entregado", not_delivered:"No entregado", cancelled:"Anulado" };
 
 export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyRow; roles: string[]; onSignOut: () => void }) {
