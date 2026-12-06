@@ -38,7 +38,7 @@ export default function RouteManagement() {
       supabase.rpc("al_admin_list_staff"),
       supabase.from("al_orders").select("id,order_number,status,total,requested_for,customer_id").in("status", ["pending","assigned","partially_delivered"]).order("requested_for", { ascending: true }),
       supabase.from("al_customers").select("id,name").order("name"),
-      supabase.from("al_trucks").select("id,label,code,status,operational").eq("operational", true).eq("status", "available").order("code"),
+      supabase.from("al_trucks").select("id,label,code,status,operational").eq("operational", true).order("code"),
       supabase.from("al_route_orders").select("order_id"),
       supabase.from("al_routes").select("id,route_date,status,truck_id,driver_id,helper_id,created_at").order("created_at", { ascending: false }).limit(30),
       supabase.from("al_truck_closings").select("id,route_id,truck_id,closing_date,expected_cash,declared_cash,cash_difference,status,notes,prepared_by,created_at").order("created_at", { ascending: false }).limit(30)
@@ -57,6 +57,7 @@ export default function RouteManagement() {
   useEffect(() => { loadData().catch((e:AnyRow)=>{setError(e.message || "No se pudo cargar despacho.");setLoading(false);}); }, [loadData]);
 
   const customerName = useMemo(()=>new Map(customers.map(c=>[c.id,c.name])),[customers]);
+  const availableTrucks = trucks.filter(t=>t.status === "available");
   const drivers = staff.filter(s=>(s.roles || []).includes("driver"));
   const helpers = staff.filter(s=>(s.roles || []).includes("helper"));
 
@@ -99,7 +100,7 @@ export default function RouteManagement() {
       <div className="panel-heading"><div><h3>Crear ruta y asignar camión</h3><p>Planifica el reparto de Santiago de Chile y asigna los pedidos al conductor</p></div></div>
       <div className="route-form-grid">
         <label>Fecha de reparto<input type="date" value={routeDate} onChange={e=>setRouteDate(e.target.value)}/></label>
-        <label>Camión disponible<select value={truckId} onChange={e=>setTruckId(e.target.value)}><option value="">Seleccionar camión</option>{trucks.map(t=><option key={t.id} value={t.id}>{t.label} · {t.code}</option>)}</select></label>
+        <label>Camión disponible<select value={truckId} onChange={e=>setTruckId(e.target.value)}><option value="">Seleccionar camión</option>{availableTrucks.map(t=><option key={t.id} value={t.id}>{t.label} · {t.code}</option>)}</select></label>
         <label>Conductor<select value={driverId} onChange={e=>setDriverId(e.target.value)}><option value="">Seleccionar conductor</option>{drivers.map(s=><option key={s.id} value={s.id}>{s.name} · {s.email}</option>)}</select></label>
         <label>Ayudante (opcional)<select value={helperId} onChange={e=>setHelperId(e.target.value)}><option value="">Sin ayudante</option>{helpers.map(s=><option key={s.id} value={s.id}>{s.name} · {s.email}</option>)}</select></label>
       </div>
@@ -109,7 +110,7 @@ export default function RouteManagement() {
         {orders.length ? orders.map(o=><label className="route-order-option" key={o.id}><input type="checkbox" checked={selectedOrders.includes(o.id)} onChange={e=>setSelectedOrders(current=>e.target.checked?[...current,o.id]:current.filter(id=>id!==o.id))}/><span><b>Pedido #{o.order_number} · {customerName.get(o.customer_id) || "Cliente"}</b><small>{o.status.replaceAll("_"," ")} · {o.requested_for ? new Date(o.requested_for).toLocaleString("es-CL",{timeZone:"America/Santiago"}) : "Sin horario"} · {new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP",maximumFractionDigits:0}).format(Number(o.total||0))}</small></span></label>) : <div className="empty-state">No hay pedidos disponibles. Los pedidos que ya pertenecen a una ruta no se pueden asignar otra vez.</div>}
       </div>
       <button className="primary-button" disabled={busy || !truckId || !driverId || !selectedOrders.length} onClick={createRoute}>{busy ? "Procesando…" : "Crear y asignar ruta"}</button>
-      {(!drivers.length || !trucks.length) && <p className="tiny-note">Para crear una ruta necesitas al menos un usuario con rol Conductor y un camión operativo disponible. Primero registra la cuenta del trabajador y asígnale su rol en Equipo.</p>}
+      {(!drivers.length || !availableTrucks.length) && <p className="tiny-note">Para crear una ruta necesitas al menos un usuario con rol Conductor y un camión operativo disponible. Primero registra la cuenta del trabajador y asígnale su rol en Equipo.</p>}
     </section>
     <section className="panel">
       <div className="panel-heading"><div><h3>Equipo y permisos</h3><p>Asigna responsabilidades a las cuentas que ya se registraron en Agua Lite</p></div></div>
