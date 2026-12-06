@@ -230,3 +230,48 @@ La estructura inicial tiene limitaciones que deben corregirse mediante migracion
 5. Generar tipos TypeScript desde Supabase.
 6. Adaptar la aplicación Next.js y probar el flujo completo con datos ficticios.
 7. Ejecutar revisión de seguridad, pruebas de concurrencia y reconciliación antes de usar datos reales.
+
+
+---
+
+# 11. Estado de implementación en Supabase — 6 de diciembre de 2026
+
+La base de datos ya tiene aplicada la primera fundación operativa. Para evitar colisiones con el MVP anterior durante la transición, las nuevas tablas usan el prefijo físico `al_`; los nombres sin prefijo de las secciones anteriores representan el concepto funcional.
+
+## Migraciones aplicadas
+
+- `20261206090000_agua_lite_operational_foundation.sql`: tablas operativas, catálogos, productos, tarifas confirmadas, zonas, camiones y ubicaciones.
+- `20261206100000_agua_lite_security_and_balances.sql`: catálogo de roles movido al esquema interno `private`, helper de autorización, vistas de saldos y consulta de precios.
+- `20261206110000_agua_lite_policy_cleanup.sql`: políticas RLS no solapadas para la nueva estructura.
+- `20261206120000_agua_lite_truck_loads_returns.sql`: registros y funciones transaccionales para cargas y recepción de devoluciones.
+
+## Tablas nuevas
+
+La estructura incluye clientes y direcciones, productos y tarifas, camiones y asignaciones, ubicaciones, movimientos de stock, movimientos de envases, préstamos/alquileres, pedidos y líneas, rutas, entregas, cargos, pagos y aplicaciones, caja, gastos, proveedores/compras, obligaciones/cuotas, cierres, auditoría y adjuntos. También se añadieron tablas específicas para cargas y devoluciones de camiones.
+
+## Catálogos iniciales cargados
+
+- 13 zonas de cobertura.
+- 9 productos.
+- 3 camiones: Camión Alejandro y Camión Víctor operativos; Camión 3 inactivo.
+- 4 ubicaciones de inventario: planta y una por camión.
+- 2 tipos de envase: 20 L y 10 L.
+- 9 categorías de gastos.
+- Tarifas confirmadas cargadas como reglas configurables. Los precios PMIN/PMAX que aún necesitan tramos exactos no se inventaron.
+
+## Operaciones disponibles en base de datos
+
+- `al_register_truck_load`: registra carga de productos y botellones llenos desde planta al camión, valida existencia y usa clave de idempotencia.
+- `al_receive_truck_return`: registra retorno de productos y botellones llenos/vacíos/dañados desde camión a planta.
+- Vistas `al_stock_balances`, `al_container_balances` y `al_customer_balances`.
+- Función `al_get_price` para buscar la tarifa aplicable.
+
+## Transición pendiente
+
+Las tablas anteriores del MVP siguen temporalmente presentes para no romper la interfaz antigua. La aplicación Next.js todavía necesita migrarse a las tablas `al_` y a las nuevas funciones. No usar ambas estructuras simultáneamente para registrar operaciones reales.
+
+La base actual no tiene usuarios de autenticación registrados todavía. Por tanto, falta crear el primer acceso administrativo y asignar los roles a Adriana, Alejandro, Víctor y César antes de habilitar el uso operativo.
+
+## Seguridad pendiente de revisión
+
+Las tablas públicas nuevas tienen RLS habilitado. El catálogo `private.al_roles` está fuera del esquema expuesto de API; el asesor de Supabase todavía marca RLS deshabilitado en esa tabla interna. Debe revisarse y cerrarse con una política interna adecuada antes de considerar completa la auditoría de seguridad. Los avisos sobre funciones SECURITY DEFINER corresponden a RPC transaccionales que deben conservar validación estricta de rol y autorización; también permanecen funciones SECURITY DEFINER antiguas del MVP que deben retirarse al terminar la migración de la aplicación.
