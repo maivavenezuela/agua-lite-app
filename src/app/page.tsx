@@ -113,7 +113,7 @@ export default function Home() {
   const todaySales = orders.filter(o=>(o.created_at||"").slice(0,10)===today && o.status==="delivered").reduce((sum,o)=>sum+Number(o.total||0),0);
   const openOrders = orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;
   const customerNames = useMemo(()=>new Map(customers.map(c=>[c.id,c.name])),[customers]);
-  const selectedOrderCustomer = customers.find(c=>c.id===orderForm.customer_id);
+  const selectedOrderCustomer = useMemo(()=>customers.find(c=>c.id===orderForm.customer_id),[customers,orderForm.customer_id]);
   useEffect(()=>{
     let active=true;
     async function preview(){
@@ -127,7 +127,7 @@ export default function Home() {
     }
     preview().catch(()=>{if(active)setOrderPricePreview({});});
     return ()=>{active=false;};
-  },[selectedOrderCustomer?.id,selectedOrderCustomer?.customer_type,orderItems]);
+  },[selectedOrderCustomer,orderItems]);
   const orderPreviewTotal=orderItems.reduce((sum,line)=>sum+(orderPricePreview[line.product_id]??0)*Number(line.quantity||0),0);
   const orderPreviewReady=orderItems.length>0&&orderItems.every(line=>line.product_id&&orderPricePreview[line.product_id]!==undefined&&orderPricePreview[line.product_id]!==null);
   const displayName = user?.user_metadata?.full_name?.trim() || "Equipo Agua Lite";
