@@ -1943,6 +1943,260 @@ export type Database = {
           },
         ]
       }
+      al_truck_load_containers: {
+        Row: {
+          container_type_id: string
+          id: string
+          load_id: string
+          quantity: number
+        }
+        ComputedFields: never
+        Insert: {
+          container_type_id: string
+          id?: string
+          load_id: string
+          quantity: number
+        }
+        Update: {
+          container_type_id?: string
+          id?: string
+          load_id?: string
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "al_truck_load_containers_container_type_id_fkey"
+            columns: ["container_type_id"]
+            isOneToOne: false
+            referencedRelation: "al_container_balances"
+            referencedColumns: ["container_type_id"]
+          },
+          {
+            foreignKeyName: "al_truck_load_containers_container_type_id_fkey"
+            columns: ["container_type_id"]
+            isOneToOne: false
+            referencedRelation: "al_container_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "al_truck_load_containers_load_id_fkey"
+            columns: ["load_id"]
+            isOneToOne: false
+            referencedRelation: "al_truck_loads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      al_truck_load_items: {
+        Row: {
+          id: string
+          load_id: string
+          product_id: string
+          quantity: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          load_id: string
+          product_id: string
+          quantity: number
+        }
+        Update: {
+          id?: string
+          load_id?: string
+          product_id?: string
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "al_truck_load_items_load_id_fkey"
+            columns: ["load_id"]
+            isOneToOne: false
+            referencedRelation: "al_truck_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "al_truck_load_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "al_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "al_truck_load_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "al_stock_balances"
+            referencedColumns: ["product_id"]
+          },
+        ]
+      }
+      al_truck_loads: {
+        Row: {
+          id: string
+          idempotency_key: string | null
+          loaded_at: string
+          loaded_by: string | null
+          notes: string | null
+          status: string
+          truck_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          idempotency_key?: string | null
+          loaded_at?: string
+          loaded_by?: string | null
+          notes?: string | null
+          status?: string
+          truck_id: string
+        }
+        Update: {
+          id?: string
+          idempotency_key?: string | null
+          loaded_at?: string
+          loaded_by?: string | null
+          notes?: string | null
+          status?: string
+          truck_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "al_truck_loads_truck_id_fkey"
+            columns: ["truck_id"]
+            isOneToOne: false
+            referencedRelation: "al_trucks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      al_truck_return_containers: {
+        Row: {
+          container_state: string
+          container_type_id: string
+          id: string
+          quantity: number
+          return_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          container_state: string
+          container_type_id: string
+          id?: string
+          quantity: number
+          return_id: string
+        }
+        Update: {
+          container_state?: string
+          container_type_id?: string
+          id?: string
+          quantity?: number
+          return_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "al_truck_return_containers_container_type_id_fkey"
+            columns: ["container_type_id"]
+            isOneToOne: false
+            referencedRelation: "al_container_balances"
+            referencedColumns: ["container_type_id"]
+          },
+          {
+            foreignKeyName: "al_truck_return_containers_container_type_id_fkey"
+            columns: ["container_type_id"]
+            isOneToOne: false
+            referencedRelation: "al_container_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "al_truck_return_containers_return_id_fkey"
+            columns: ["return_id"]
+            isOneToOne: false
+            referencedRelation: "al_truck_returns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      al_truck_return_items: {
+        Row: {
+          id: string
+          product_id: string
+          quantity: number
+          return_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          product_id: string
+          quantity: number
+          return_id: string
+        }
+        Update: {
+          id?: string
+          product_id?: string
+          quantity?: number
+          return_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "al_truck_return_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "al_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "al_truck_return_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "al_stock_balances"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "al_truck_return_items_return_id_fkey"
+            columns: ["return_id"]
+            isOneToOne: false
+            referencedRelation: "al_truck_returns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      al_truck_returns: {
+        Row: {
+          id: string
+          idempotency_key: string | null
+          notes: string | null
+          received_by: string | null
+          returned_at: string
+          truck_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          idempotency_key?: string | null
+          notes?: string | null
+          received_by?: string | null
+          returned_at?: string
+          truck_id: string
+        }
+        Update: {
+          id?: string
+          idempotency_key?: string | null
+          notes?: string | null
+          received_by?: string | null
+          returned_at?: string
+          truck_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "al_truck_returns_truck_id_fkey"
+            columns: ["truck_id"]
+            isOneToOne: false
+            referencedRelation: "al_trucks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       al_trucks: {
         Row: {
           code: string
@@ -2400,6 +2654,26 @@ export type Database = {
           p_quantity: number
         }
         Returns: number
+      }
+      al_receive_truck_return: {
+        Args: {
+          p_containers?: Json
+          p_idempotency_key?: string
+          p_notes?: string
+          p_products?: Json
+          p_truck_id: string
+        }
+        Returns: Json
+      }
+      al_register_truck_load: {
+        Args: {
+          p_full_containers?: Json
+          p_idempotency_key?: string
+          p_notes?: string
+          p_products: Json
+          p_truck_id: string
+        }
+        Returns: Json
       }
       cargar_camion: {
         Args: { p_camion_id: string; p_cantidad: number }
