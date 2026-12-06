@@ -61,7 +61,7 @@ export default function RouteManagement() {
     setBusy(true); setError(""); setNotice("");
     try {
       if (!truckId || !driverId || !selectedOrders.length) throw new Error("Selecciona un camión, un conductor y al menos un pedido.");
-      const { data, error: rpcError } = await supabase.rpc("al_create_route", {
+      const { error: rpcError } = await supabase.rpc("al_create_route", {
         p_truck_id: truckId,
         p_route_date: routeDate,
         p_driver_id: driverId,
