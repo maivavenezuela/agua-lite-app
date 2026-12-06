@@ -21,6 +21,8 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   const [lineValues, setLineValues] = useState<Record<string,{delivered:string;failed:string}>>({});
   const [containerValues, setContainerValues] = useState<Record<string,{full:string;empty:string;damaged:string}>>({});
   const [paymentAmount, setPaymentAmount] = useState("");
+  const [declaredCash, setDeclaredCash] = useState("");
+  const [closingNotes, setClosingNotes] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [debtAmount, setDebtAmount] = useState("");
@@ -83,8 +85,17 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
 
   async function setRouteStatus(nextStatus: "on_route" | "closed") {
     await runAction(async () => {
-      const { error: rpcError } = await supabase.rpc("al_driver_set_route_status", { p_route_id: route.id, p_status: nextStatus });
-      if (rpcError) throw rpcError;
+      if (nextStatus === "closed") {
+        const { error: rpcError } = await supabase.rpc("al_driver_close_route", {
+          p_route_id: route.id,
+          p_declared_cash: Number(declaredCash),
+          p_notes: closingNotes.trim() || null
+        });
+        if (rpcError) throw rpcError;
+      } else {
+        const { error: rpcError } = await supabase.rpc("al_driver_set_route_status", { p_route_id: route.id, p_status: nextStatus });
+        if (rpcError) throw rpcError;
+      }
       await loadWorkspace();
     }, nextStatus === "on_route" ? "Jornada iniciada. ¡Buen reparto!" : "Ruta cerrada. Regresa a planta para entregar el camión y la recaudación.");
   }
@@ -163,6 +174,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   if (!routes.length) return <main className="driver-shell">
     <header className="driver-top"><div className="brand-mark">AGUA<span>LITE</span></div><button className="driver-logout" onClick={onSignOut}>Salir</button></header>
     <section className="driver-empty">
+      {notice && <div className="alert success">{notice}</div>}{error && <div className="alert error">{error}</div>}
       <div className="driver-empty-icon">🚚</div><p className="eyebrow">PANEL DE REPARTO · CHILE</p>
       <h1>Hola, {user.user_metadata?.full_name || user.email?.split("@")[0] || "equipo"}</h1>
       <h2>Hoy todavía no tienes una ruta asignada</h2>
@@ -185,10 +197,25 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
       <article><strong>{stops.filter((s:AnyRow)=>!["delivered","partially_delivered","not_delivered","cancelled"].includes(s.status)).length}</strong><span>Pendientes</span></article>
     </div>
     <section className="driver-panel">
-      <div className="driver-section-head"><div><h2>Mi ruta</h2><p>Clientes y pedidos asignados</p></div>{route.status !== "on_route" ? <button className="primary-button" disabled={busy} onClick={()=>setRouteStatus("on_route")}>Iniciar recorrido</button> : <button className="secondary-button" disabled={busy || stops.some((s:AnyRow)=>["pending","assigned","on_route"].includes(s.status))} onClick={()=>setRouteStatus("closed")}>Cerrar ruta</button>}</div>
+      <div className="driver-section-head"><div><h2>Mi ruta</h2><p>Clientes y pedidos asignados</p></div>{route.status !== "on_route" ? <button className="primary-button" disabled={busy} onClick={()=>setRouteStatus("on_route")}>Iniciar recorrido</button> : <span className="driver-route-active">Recorrido activo</span>}</div>
       {routes.length > 1 && <label className="driver-label">Otra ruta asignada<select value={String(routeIndex)} onChange={e=>setRouteIndex(Number(e.target.value))}>{routes.map((r:AnyRow,i:number)=><option key={r.id} value={i}>{dateCL(r.route_date)} · {r.truck.label}</option>)}</select></label>}
       <div className="driver-stop-list">{stops.map((s:AnyRow,i:number)=><button key={s.id} className={"driver-stop " + (stop?.id===s.id?"selected":"")} onClick={()=>setSelectedOrderId(s.id)}><span className="driver-stop-number">{i+1}</span><span className="driver-stop-main"><b>{s.customer.name}</b><small>Pedido #{s.order_number} · {s.address?.commune || "Santiago"}</small></span><span className={"driver-stop-status " + s.status}>{statusLabel[s.status] || s.status}</span></button>)}</div>
     </section>
+    {route.status === "on_route" && !stops.some((s:AnyRow)=>["pending","assigned","on_route"].includes(s.status)) && <section className="driver-panel driver-closing-panel">
+      <div className="driver-section-head"><div><h2>Cierre de caja del camión</h2><p>Cuadra el efectivo recaudado antes de regresar a planta</p></div></div>
+      <div className="driver-cash-summary">
+        <div><span>Efectivo recibido</span><b>{moneyCLP(Number(route.cash_summary?.cash_received || 0))}</b></div>
+        <div><span>Gastos en efectivo</span><b>{moneyCLP(Number(route.cash_summary?.cash_expenses || 0))}</b></div>
+        <div><span>Transferencias recibidas</span><b>{moneyCLP(Number(route.cash_summary?.transfer_received || 0))}</b></div>
+        <div><span>Efectivo esperado</span><b>{moneyCLP(Number(route.cash_summary?.expected_cash || 0))}</b></div>
+      </div>
+      <form className="driver-form" onSubmit={(e)=>{e.preventDefault();setRouteStatus("closed");}}>
+        <label className="driver-label">Efectivo contado y declarado (CLP)<input required type="number" min="0" step="1" value={declaredCash} onChange={e=>setDeclaredCash(e.target.value)} placeholder="Ingresa el efectivo que entregas"/></label>
+        <label className="driver-label">Observaciones del cierre<textarea value={closingNotes} onChange={e=>setClosingNotes(e.target.value)} placeholder="Diferencias, comprobantes o comentarios…"/></label>
+        <button className="primary-button driver-submit" disabled={busy || declaredCash === ""}>{busy?"Enviando cierre…":"Enviar cierre de caja y finalizar ruta"}</button>
+        <p className="tiny-note">El sistema guardará el efectivo esperado, el declarado y la diferencia para revisión de administración. El camión quedará pendiente de recepción en planta.</p>
+      </form>
+    </section>}
     {stop && <section className="driver-panel">
       <div className="driver-section-head"><div><p className="eyebrow">PARADA {stop.route_order}</p><h2>{stop.customer.name}</h2><p>Pedido #{stop.order_number} · {stop.customer.customer_type}</p></div><strong className="driver-order-total">{moneyCLP(stop.total)}</strong></div>
       <div className="driver-contact">
