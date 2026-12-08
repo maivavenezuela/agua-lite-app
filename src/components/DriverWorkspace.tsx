@@ -4,6 +4,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatCLP, formatChileDate, chilePhoneHref } from "@/lib/region";
+import QuickRouteSale from "@/components/QuickRouteSale";
 
 type AnyRow = Record<string, any>;
 const supabase = createClient();
@@ -219,6 +220,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
       <nav aria-label="Accesos rápidos" className="driver-quick-links">
         <a href="#driver-route"><span>🧭</span> Mi ruta</a>
         <a href="#driver-delivery"><span>📦</span> Entregas</a>
+        <a href="#quick-route-sale"><span>＋</span> Venta rápida</a>
         <a href="#driver-stock"><span>🚰</span> Mi carga</a>
         <a href="#driver-expenses"><span>🧾</span> Gastos</a>
       </nav>
@@ -228,6 +230,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
       {routes.length > 1 && <label className="driver-label">Otra ruta asignada<select value={String(routeIndex)} onChange={e=>setRouteIndex(Number(e.target.value))}>{routes.map((r:AnyRow,i:number)=><option key={r.id} value={i}>{dateCL(r.route_date)} · {r.truck.label}</option>)}</select></label>}
       <div className="driver-stop-list">{stops.map((s:AnyRow,i:number)=><button key={s.id} className={"driver-stop " + (stop?.id===s.id?"selected":"")} onClick={()=>setSelectedOrderId(s.id)}><span className="driver-stop-number">{i+1}</span><span className="driver-stop-main"><b>{s.customer.name}</b><small>Pedido #{s.order_number} · {s.address?.commune || "Santiago"}</small></span><span className={"driver-stop-status " + s.status}>{statusLabel[s.status] || s.status}</span></button>)}</div>
     </section>
+    {route.status === "on_route" && <QuickRouteSale routeId={route.id} truckId={route.truck.id} onSaved={loadWorkspace}/>}
     {route.status === "on_route" && !stops.some((s:AnyRow)=>["pending","assigned","on_route"].includes(s.status)) && <section className="driver-panel driver-closing-panel">
       <div className="driver-section-head"><div><h2>Cierre de caja del camión</h2><p>Cuadra el efectivo recaudado antes de regresar a planta</p></div></div>
       <div className="driver-cash-summary">
