@@ -42,7 +42,7 @@ export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; 
       let match:RegExpExecArray|null;
       while((match=productRegex.exec(line))!==null){
         const qty=Number(match[1]),kind=match[2].toLowerCase(),size=match[3],price=Number(match[4].replace(/\./g,""));
-        const sku=kind.startsWith("bid")?"ENV-"+size: size==="20"?"AG-REC-20":size==="10"?"AG-REC-10":"AG-DES-05";
+        const sku=kind.startsWith("bid")?"ENV-"+size: size==="20"?"AG-REC-20":size==="10"?(price>=1200?"AG-DES-10":"AG-REC-10"):"AG-DES-05";
         const product=bySku.get(sku);
         if(product&&qty>0&&price>=0)found.push({product_id:product.id,quantity:String(qty),unit_price:String(price)});
       }
