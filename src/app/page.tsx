@@ -301,7 +301,7 @@ export default function Home() {
     </aside>
     <main className="main-area">
       <header className="topbar"><div><p className="eyebrow">AGUA LITE / OPERACIONES</p><h1>{nav.find(n=>n.id===tab)?.label}</h1></div>
-        <div className="user-chip"><span className="avatar">{(user.email||"A").slice(0,1).toUpperCase()}</span><span>{displayName}</span><b>{roles.map(r=>roleLabels[r]||r).join(" · ")}</b></div>
+        <div className="account-area"><div className="user-chip"><span className="avatar">{(user.email||"A").slice(0,1).toUpperCase()}</span><div className="account-identity"><strong>{displayName}</strong><span>{user.email}</span><b>{roles.map(r=>roleLabels[r]||r).join(" · ")}</b></div></div><button className="account-signout" onClick={signOut}>Cerrar sesión</button></div>
       </header>
       {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
       {tab==="resumen"&&<>
