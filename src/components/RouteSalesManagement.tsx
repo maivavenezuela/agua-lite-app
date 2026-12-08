@@ -70,7 +70,7 @@ export default function RouteSalesManagement(){
      const credit=Math.max(0,Number(s.total||0)-confirmed-pending);
      return <article className="route-sale-card" key={s.id}>
       <div className="route-sale-card-head"><div><span className="eyebrow">{formatChileDateTime(s.created_at)} · {s.truck_label||"Camión"}</span><h4>{s.customer_name}</h4><p>{s.address||"Sin dirección"} · Ruta {formatChileDate(s.route_date)}</p></div><strong>{money(Number(s.total||0))}</strong></div>
-      <div className="route-sale-meta"><span>Conductor: {s.driver_name||"—"}</span><span>Ayudante: {s.helper_name||"—"}</span></div>
+      <div className="route-sale-meta"><span>Conductor: {s.driver_name||"—"}</span><span>Ayudante: {s.helper_name||"—"}</span><span>Bidones prestados: {Number(s.loaned_containers||0)}</span><span>Bidones devueltos: {Number(s.returned_containers||0)}</span></div>
       <div className="route-sale-items">{(s.items||[]).map((item:Row,i:number)=><div key={i}><span>{item.quantity} × {item.product_name} ({money(Number(item.unit_price||0))})</span><b>{money(Number(item.line_total||0))}</b></div>)}</div>
       <div className="route-sale-balances"><div><small>Confirmado</small><b>{money(confirmed)}</b></div><div><small>Transferencia pendiente</small><b>{money(pending)}</b></div><div><small>Crédito</small><b>{money(credit)}</b></div></div>
       {payments.length>0&&<div className="route-sale-payments">{payments.map((p:Row)=><div className="route-sale-payment" key={p.id}>
