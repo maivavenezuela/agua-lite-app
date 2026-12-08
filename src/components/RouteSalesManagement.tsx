@@ -2,7 +2,7 @@
 
 import { useCallback,useEffect,useMemo,useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatCLP,formatChileDateTime } from "@/lib/region";
+import { formatCLP,formatChileDate,formatChileDateTime } from "@/lib/region";
 
 type Row=Record<string,any>;
 const supabase=createClient();
@@ -16,6 +16,7 @@ export default function RouteSalesManagement(){
  const [notice,setNotice]=useState("");
  const [search,setSearch]=useState("");
  const [status,setStatus]=useState("all");
+ const [routeFilter,setRouteFilter]=useState("all");
  const load=useCallback(async()=>{
   const {data,error:e}=await supabase.rpc("al_admin_route_sales");
   if(e)throw e;
@@ -27,8 +28,8 @@ export default function RouteSalesManagement(){
   const haystack=[s.customer_name,s.address,s.truck_label,s.driver_name,s.helper_name].join(" ").toLowerCase();
   const matches=haystack.includes(search.toLowerCase());
   const pending=(s.payments||[]).some((p:Row)=>p.status==="pending");
-  return matches&&(status==="all"||(status==="pending"&&pending)||(status==="confirmed"&&!pending));
- }),[sales,search,status]);
+  return matches&&(routeFilter==="all"||s.route_id===routeFilter)&&(status==="all"||(status==="pending"&&pending)||(status==="confirmed"&&!pending));
+ }),[sales,search,status,routeFilter]);
  const totals=useMemo(()=>sales.reduce((a,s)=>{
   const confirmed=(s.payments||[]).filter((p:Row)=>p.status==="confirmed").reduce((n:number,p:Row)=>n+Number(p.amount||0),0);
   const pending=(s.payments||[]).filter((p:Row)=>p.status==="pending").reduce((n:number,p:Row)=>n+Number(p.amount||0),0);
@@ -57,6 +58,7 @@ export default function RouteSalesManagement(){
    <div className="panel-heading"><div><h3>Historial de ventas por ruta</h3><p>Ventas sin pedido previo, asociadas al camión, conductor, ayudante y recorrido</p></div><button className="secondary-button" onClick={()=>{setLoading(true);load().catch(e=>{setError(e.message);setLoading(false);});}}>Actualizar</button></div>
    <div className="route-sales-filters">
     <label>Buscar<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cliente, dirección, camión o trabajador"/></label>
+    <label>Ruta<select value={routeFilter} onChange={e=>setRouteFilter(e.target.value)}><option value="all">Todas las rutas</option>{Array.from(new Map(sales.map(s=>[s.route_id,s])).values()).map(s=><option key={s.route_id} value={s.route_id}>{s.truck_label} · {formatChileDate(s.route_date)} · {s.driver_name||"Conductor"}</option>)}</select></label>
     <label>Estado de transferencia<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Todas las ventas</option><option value="pending">Con transferencia pendiente</option><option value="confirmed">Sin transferencias pendientes</option></select></label>
    </div>
    {!filtered.length?<div className="empty-state">No hay ventas directas que coincidan con el filtro.</div>:<div className="route-sales-list">
