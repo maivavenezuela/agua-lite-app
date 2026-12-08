@@ -1,0 +1,10 @@
+alter table public.al_customer_payments drop constraint if exists al_customer_payments_method_check;
+alter table public.al_customer_payments add constraint al_customer_payments_method_check check(method in ('cash','bank_transfer'));
+alter table public.al_cash_movements drop constraint if exists al_cash_movements_method_check;
+alter table public.al_cash_movements add constraint al_cash_movements_method_check check(method in ('cash','bank_transfer'));
+alter table public.al_expenses drop constraint if exists al_expenses_payment_method_check;
+alter table public.al_expenses add constraint al_expenses_payment_method_check check(payment_method in ('cash','bank_transfer'));
+alter table public.al_supplier_payments drop constraint if exists al_supplier_payments_method_check;
+alter table public.al_supplier_payments add constraint al_supplier_payments_method_check check(method in ('cash','bank_transfer'));
+alter table public.al_obligation_payments drop constraint if exists al_obligation_payments_method_check;
+alter table public.al_obligation_payments add constraint al_obligation_payments_method_check check(method in ('cash','bank_transfer'));

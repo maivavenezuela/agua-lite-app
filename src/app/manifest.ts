@@ -1,2 +1,2 @@
 import type { MetadataRoute } from "next";
-export default function manifest(): MetadataRoute.Manifest { return { name:"Agua Lite", short_name:"Agua Lite", description:"Gestión de distribución de agua", start_url:"/", display:"standalone", background_color:"#F8FAFC", theme_color:"#0284C7", icons:[] }; }
+export default function manifest(): MetadataRoute.Manifest { return { name:"Agua Lite Santiago", short_name:"Agua Lite", description:"Gestión de pedidos y reparto de agua en Santiago de Chile", lang:"es-CL", start_url:"/", scope:"/", display:"standalone", background_color:"#F8FAFC", theme_color:"#0284C7", categories:["business","productivity"], icons:[] }; }
