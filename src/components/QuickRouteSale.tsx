@@ -42,7 +42,7 @@ export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; 
       let match:RegExpExecArray|null;
       while((match=productRegex.exec(line))!==null){
         const qty=Number(match[1]),kind=match[2].toLowerCase(),size=match[3],price=Number(match[4].replace(/\./g,""));
-        const sku=kind.startsWith("bid")?"ENV-"+size: size==="20"?"AG-REC-20":size==="10"?(price>=1200?"AG-DES-10":"AG-REC-10"):"AG-DES-05";
+        const sku=kind.startsWith("bid")?"ENV-"+size: size==="20"?"AG-REC-20":size==="10"?( /desechable|descartable/i.test(line)?"AG-DES-10":"AG-REC-10"):"AG-DES-05";
         const product=bySku.get(sku);
         if(product&&qty>0&&price>=0)found.push({product_id:product.id,quantity:String(qty),unit_price:String(price)});
       }
@@ -62,7 +62,7 @@ export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; 
     const amountMatch=raw.match(/([\d.]+)\s*(?:pago\s*)?(?:en\s*)?(efectivo|transferencia)/i);
     const calculated=found.reduce((s,l)=>s+Number(l.quantity)*Number(l.unit_price),0);
     if(method){setPaymentMethod(method);setPaymentAmount(amountMatch?String(Number(amountMatch[1].replace(/\./g,""))):String(calculated));}
-    setNotice("Mensaje interpretado. Revisa cliente, dirección, cantidades, precios y pago antes de guardar.");
+    setNotice("Mensaje interpretado. Revisa cliente, dirección, cantidades, precios y pago antes de guardar. En líneas de 10 L, confirma si corresponde recarga o desechable.");
   }
   async function submit(event:FormEvent){
     event.preventDefault();setBusy(true);setError("");setNotice("");
@@ -71,6 +71,8 @@ export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; 
       const valid=lines.filter(l=>l.product_id&&Number(l.quantity)>0&&Number(l.unit_price)>=0);
       if(!valid.length)throw new Error("Agrega al menos un producto.");
       const amount=Number(paymentAmount||0);
+      const productIds=valid.map(l=>l.product_id);
+      if(new Set(productIds).size!==productIds.length)throw new Error("No repitas el mismo producto en dos líneas; combina las cantidades.");
       if(amount>total)throw new Error("El pago no puede superar el total.");
       const {data,error:e}=await supabase.rpc("al_create_route_sale",{
         p_route_id:routeId,p_customer_id:null,p_customer_name:customerName.trim(),p_address:address.trim(),
