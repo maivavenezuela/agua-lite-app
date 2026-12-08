@@ -16,6 +16,7 @@ const supabase = createClient();
 const money = formatCLP;
 const dateTime = formatChileDateTime;
 const roleLabels: Record<string,string> = { admin:"Administración", dispatch:"Despacho", driver:"Conductor", helper:"Ayudante", finance:"Finanzas", plant_supervisor:"Supervisor de planta" };
+const getOrderPriceKey=(customerType:string|undefined,line:ProductCartLine)=>`${customerType||"sin-cliente"}:${line.product_id}:${line.quantity}`;
 
 export default function Home() {
   const [loading,setLoading] = useState(true);
@@ -115,14 +116,13 @@ export default function Home() {
   const openOrders = orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;
   const customerNames = useMemo(()=>new Map(customers.map(c=>[c.id,c.name])),[customers]);
   const selectedOrderCustomer = useMemo(()=>customers.find(c=>c.id===orderForm.customer_id),[customers,orderForm.customer_id]);
-  const orderPriceKey=(line:ProductCartLine)=>`${selectedOrderCustomer?.customer_type||"sin-cliente"}:${line.product_id}:${line.quantity}`;
   useEffect(()=>{
     let active=true;
     async function preview(){
       if(!selectedOrderCustomer || !orderItems.length){setOrderPricePreview({});return;}
       setOrderPricePreview({});
       const entries=await Promise.all(orderItems.map(async line=>{
-        const key=orderPriceKey(line);
+        const key=getOrderPriceKey(selectedOrderCustomer?.customer_type,line);
         if(!line.product_id || !Number.isInteger(Number(line.quantity)) || Number(line.quantity)<1) return [key,null] as const;
         const {data,error}=await supabase.rpc("al_get_price",{p_customer_type:selectedOrderCustomer.customer_type,p_product_id:line.product_id,p_quantity:Number(line.quantity),p_for_date:getChileDateISO()});
         return [key,error||data===null?null:Number(data)] as const;
@@ -132,7 +132,7 @@ export default function Home() {
     preview().catch(()=>{if(active)setOrderPricePreview({});});
     return ()=>{active=false;};
   },[selectedOrderCustomer,orderItems]);
-  const orderLinePrice=(line:ProductCartLine)=>orderPricePreview[orderPriceKey(line)];
+  const orderLinePrice=(line:ProductCartLine)=>orderPricePreview[getOrderPriceKey(selectedOrderCustomer?.customer_type,line)];
   const orderPriceByProduct=Object.fromEntries(orderItems.filter(line=>line.product_id).map(line=>[line.product_id,orderLinePrice(line)]));
   const orderPreviewTotal=orderItems.reduce((sum,line)=>sum+(orderLinePrice(line)??0)*Number(line.quantity||0),0);
   const orderPreviewReady=!!selectedOrderCustomer&&orderItems.length>0&&orderItems.every(line=>line.product_id&&Number.isInteger(Number(line.quantity))&&Number(line.quantity)>0&&orderLinePrice(line)!==undefined&&orderLinePrice(line)!==null);
