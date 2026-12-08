@@ -215,9 +215,22 @@ export default function Home() {
         {container_type_id:openingForm.container_type_id,container_state:"empty",quantity:Number(openingForm.empty)},
         {container_type_id:openingForm.container_type_id,container_state:"damaged",quantity:Number(openingForm.damaged)}
       ].filter(x=>x.quantity>0):[];
-      const {error:e}=await supabase.rpc("al_set_opening_inventory",{p_products:productItems,p_containers:containerItems});
+      const {data,error:e}=await supabase.rpc("al_set_opening_inventory",{p_products:productItems,p_containers:containerItems});
       if(e) throw e;
-      setNotice("Inventario inicial registrado. Los saldos ya aparecen en los movimientos de planta."); setOpeningProductItems([]);
+      const addedProducts=Number(data?.created_products||0);
+      const addedContainerGroups=Number(data?.created_container_groups||0);
+      const skippedProducts: string[]=Array.isArray(data?.skipped_products)?data.skipped_products.map((name:unknown)=>String(name)):[];
+      const skippedContainers: string[]=Array.isArray(data?.skipped_container_types)?data.skipped_container_types.map((name:unknown)=>String(name)):[];
+      const resultParts:string[]=[];
+      if(addedProducts) resultParts.push(addedProducts+" producto(s) nuevo(s) guardado(s)");
+      if(addedContainerGroups) resultParts.push(addedContainerGroups+" grupo(s) de botellones guardado(s)");
+      if(skippedProducts.length) resultParts.push("productos ya registrados omitidos: "+skippedProducts.join(", "));
+      if(skippedContainers.length) resultParts.push("tipos de botellón ya registrados omitidos: "+skippedContainers.join(", "));
+      setNotice(resultParts.length
+        ?"Inventario inicial procesado: "+resultParts.join("; ")+". No se duplicaron existencias."
+        :"No se agregaron existencias: los elementos seleccionados ya tenían inventario inicial registrado.");
+      setOpeningProductItems([]);
+      setOpeningForm({container_type_id:"",full:"0",empty:"0",damaged:"0"});
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo establecer el inventario inicial.");}
     finally {setBusy(false);}
@@ -235,7 +248,7 @@ export default function Home() {
         p_idempotency_key:crypto.randomUUID()
       });
       if(e) throw e;
-      setNotice("Carga registrada. El camión quedó en ruta.");
+      setNotice("Carga registrada y guardada en el inventario del camión. No se creó ni inició ninguna ruta; créala desde Rutas y equipo.");
       setLoadForm({truck_id:"",container_type_id:"",container_quantity:"0"}); setLoadProductItems([]);
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo registrar la carga.");}
