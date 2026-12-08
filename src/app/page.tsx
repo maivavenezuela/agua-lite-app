@@ -282,7 +282,8 @@ export default function Home() {
   if(!hasAccess) return <main className="screen-center"><section className="notice-card">
     <div className="brand-mark">AGUA<span>LITE</span></div><p className="eyebrow">ACCESO PENDIENTE</p><h1>Tu cuenta está creada</h1>
     <p>Este usuario todavía no tiene un rol asignado en Agua Lite. Si eres la primera cuenta del sistema, cierra sesión y vuelve a ingresar para activar la administración inicial. Si no, solicita al administrador que te asigne tus permisos.</p>
-    {error&&<div className="alert error">{error}</div>}<button className="secondary-button" onClick={signOut}>Cerrar sesión</button>
+    <div className="pending-account"><span>CUENTA ACTIVA</span><strong>{displayName}</strong><small>{user.email}</small><small>Sin permisos asignados</small></div>
+    {error&&<div className="alert error">{error}</div>}<button className="account-signout" onClick={signOut}>Cerrar sesión</button>
   </section></main>;
 
   if (!isAdmin && (roles.includes("driver") || roles.includes("helper"))) return <DriverWorkspace user={user} roles={roles} onSignOut={signOut}/>;

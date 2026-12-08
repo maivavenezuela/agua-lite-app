@@ -279,3 +279,5 @@ button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.
   .driver-logout{font-size:10px;padding:8px 9px;white-space:nowrap}
   .driver-top>div .driver-account-details{margin-top:7px}
 }
+
+.pending-account{display:grid;gap:5px;text-align:left;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin:18px 0}.pending-account span{font-size:9px;font-weight:900;letter-spacing:.08em;color:#0369a1}.pending-account strong{font-size:13px;color:#0f172a}.pending-account small{font-size:11px;color:#64748b;overflow-wrap:anywhere}.notice-card .account-signout{width:100%;padding:12px}
