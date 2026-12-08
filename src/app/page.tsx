@@ -115,22 +115,27 @@ export default function Home() {
   const openOrders = orders.filter(o=>!["delivered","cancelled"].includes(o.status)).length;
   const customerNames = useMemo(()=>new Map(customers.map(c=>[c.id,c.name])),[customers]);
   const selectedOrderCustomer = useMemo(()=>customers.find(c=>c.id===orderForm.customer_id),[customers,orderForm.customer_id]);
+  const orderPriceKey=(line:ProductCartLine)=>`${selectedOrderCustomer?.customer_type||"sin-cliente"}:${line.product_id}:${line.quantity}`;
   useEffect(()=>{
     let active=true;
     async function preview(){
       if(!selectedOrderCustomer || !orderItems.length){setOrderPricePreview({});return;}
+      setOrderPricePreview({});
       const entries=await Promise.all(orderItems.map(async line=>{
-        if(!line.product_id || Number(line.quantity)<1) return [line.product_id,null] as const;
+        const key=orderPriceKey(line);
+        if(!line.product_id || !Number.isInteger(Number(line.quantity)) || Number(line.quantity)<1) return [key,null] as const;
         const {data,error}=await supabase.rpc("al_get_price",{p_customer_type:selectedOrderCustomer.customer_type,p_product_id:line.product_id,p_quantity:Number(line.quantity),p_for_date:getChileDateISO()});
-        return [line.product_id,error||data===null?null:Number(data)] as const;
+        return [key,error||data===null?null:Number(data)] as const;
       }));
       if(active) setOrderPricePreview(Object.fromEntries(entries));
     }
     preview().catch(()=>{if(active)setOrderPricePreview({});});
     return ()=>{active=false;};
   },[selectedOrderCustomer,orderItems]);
-  const orderPreviewTotal=orderItems.reduce((sum,line)=>sum+(orderPricePreview[line.product_id]??0)*Number(line.quantity||0),0);
-  const orderPreviewReady=orderItems.length>0&&orderItems.every(line=>line.product_id&&orderPricePreview[line.product_id]!==undefined&&orderPricePreview[line.product_id]!==null);
+  const orderLinePrice=(line:ProductCartLine)=>orderPricePreview[orderPriceKey(line)];
+  const orderPriceByProduct=Object.fromEntries(orderItems.filter(line=>line.product_id).map(line=>[line.product_id,orderLinePrice(line)]));
+  const orderPreviewTotal=orderItems.reduce((sum,line)=>sum+(orderLinePrice(line)??0)*Number(line.quantity||0),0);
+  const orderPreviewReady=!!selectedOrderCustomer&&orderItems.length>0&&orderItems.every(line=>line.product_id&&Number.isInteger(Number(line.quantity))&&Number(line.quantity)>0&&orderLinePrice(line)!==undefined&&orderLinePrice(line)!==null);
   const displayName = user?.user_metadata?.full_name?.trim() || "Equipo Agua Lite";
 
   async function handleAuth(event:FormEvent) {
@@ -346,11 +351,12 @@ export default function Home() {
         <section className="panel"><div className="panel-heading"><div><h3>Crear pedido</h3><p>El precio se calcula con la tarifa configurada</p></div></div>
           <form className="form-stack" onSubmit={createOrder}>
             <label>Cliente<select required value={orderForm.customer_id} onChange={e=>setOrderForm({...orderForm,customer_id:e.target.value})}><option value="">Seleccionar cliente</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.customer_type}</option>)}</select></label>
-            <ProductCart title="Carrito del pedido" products={products} items={orderItems} onChange={setOrderItems}/>
-            {orderItems.length>0&&<div className="cart-summary"><div><span>Productos agregados</span><b>{orderItems.length}</b></div>{orderItems.map((line,i)=><div key={i}><span>{products.find(p=>p.id===line.product_id)?.name||"Selecciona producto"} × {line.quantity}</span><b>{line.product_id&&orderPricePreview[line.product_id]!=null?money(Number(orderPricePreview[line.product_id] ?? 0)*Number(line.quantity)): "Tarifa pendiente"}</b></div>)}<div className="cart-total"><span>Total estimado</span><strong>{orderPreviewReady?money(orderPreviewTotal):"Completa productos y cantidades"}</strong></div></div>}
+            {selectedOrderCustomer&&<div className="cart-pricing-context"><span>Tarifa automática aplicada</span><strong>{({hogar:"Hogar",minimarket:"Minimarket",empresa:"Empresa"} as Record<string,string>)[selectedOrderCustomer.customer_type]||selectedOrderCustomer.customer_type}</strong><small>Los precios se calculan según el tipo de cliente, producto y cantidad.</small></div>}
+            <ProductCart title="Carrito del pedido" products={products} items={orderItems} onChange={setOrderItems} priceByProduct={orderPriceByProduct} formatPrice={money}/>
+            {orderItems.length>0&&<div className="cart-summary"><div><span>Productos agregados</span><b>{orderItems.length}</b></div>{orderItems.map((line,i)=>{const unitPrice=orderLinePrice(line);return <div key={i}><span>{products.find(p=>p.id===line.product_id)?.name||"Selecciona producto"} × {line.quantity}{unitPrice!=null?<small className="cart-line-unit-price"> {money(unitPrice)} c/u</small>:null}</span><b>{unitPrice!=null?money(unitPrice*Number(line.quantity)):unitPrice===null?"Sin tarifa":"Calculando…"}</b></div>;})}<div className="cart-total"><span>Total estimado</span><strong>{orderPreviewReady?money(orderPreviewTotal):!selectedOrderCustomer?"Selecciona un cliente": "Revisa las tarifas pendientes"}</strong></div></div>}
             <label>Fecha solicitada<input type="datetime-local" value={orderForm.requested_for} onChange={e=>setOrderForm({...orderForm,requested_for:e.target.value})}/></label>
-            <button className="primary-button" disabled={busy||!isAdmin&&!roles.includes("dispatch")||!customers.length||!orderPreviewReady}>Crear pedido</button>
-            <p className="tiny-note">Puedes agregar varios productos al mismo pedido. Si falta una tarifa para cualquiera de ellos, el sistema no permitirá confirmarlo.</p>
+            <button className="primary-button" disabled={busy||!isAdmin&&!roles.includes("dispatch")||!selectedOrderCustomer||!orderPreviewReady}>Crear pedido</button>
+            <p className="tiny-note">La tarifa se selecciona automáticamente con el tipo del cliente. El total se vuelve a validar en el servidor antes de guardar el pedido.</p>
           </form>
         </section>
         <section className="panel"><div className="panel-heading"><div><h3>Pedidos</h3><p>Registro y seguimiento de solicitudes</p></div></div>
