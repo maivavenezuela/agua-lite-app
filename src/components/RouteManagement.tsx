@@ -65,7 +65,7 @@ export default function RouteManagement() {
   async function createRoute() {
     setBusy(true); setError(""); setNotice("");
     try {
-      if (!truckId || !driverId || !selectedOrders.length) throw new Error("Selecciona un camión, un conductor y al menos un pedido.");
+      if (!truckId || !driverId) throw new Error("Selecciona un camión y un conductor.");
       const { error: rpcError } = await supabase.rpc("al_create_route", {
         p_truck_id: truckId,
         p_route_date: routeDate,
@@ -75,7 +75,9 @@ export default function RouteManagement() {
         p_notes: notes.trim() || null
       });
       if (rpcError) throw rpcError;
-      setNotice("Ruta creada y asignada correctamente. El conductor ya puede verla en su teléfono.");
+      setNotice(selectedOrders.length
+        ? "Ruta creada y asignada correctamente con los pedidos seleccionados. El conductor ya puede verla en su teléfono."
+        : "Ruta creada y asignada correctamente sin pedidos previos. El conductor ya puede registrar ventas y visitas durante el recorrido.");
       setSelectedOrders([]); setTruckId(""); setDriverId(""); setHelperId(""); setNotes("");
       await loadData();
     } catch (e:unknown) { setError(e instanceof Error ? e.message : "No se pudo crear la ruta."); }
@@ -98,7 +100,7 @@ export default function RouteManagement() {
   return <div className="stack-column">
     {error && <div className="alert error">{error}</div>}{notice && <div className="alert success">{notice}</div>}
     <section className="panel">
-      <div className="panel-heading"><div><h3>Crear ruta y asignar camión</h3><p>Planifica el reparto de Santiago de Chile y asigna los pedidos al conductor</p></div></div>
+      <div className="panel-heading"><div><h3>Crear ruta y asignar camión</h3><p>Crea una ruta para el conductor con o sin pedidos previos</p></div></div>
       <div className="route-form-grid">
         <label>Fecha de reparto<input type="date" value={routeDate} onChange={e=>setRouteDate(e.target.value)}/></label>
         <label>Camión disponible<select value={truckId} onChange={e=>setTruckId(e.target.value)}><option value="">Seleccionar camión</option>{availableTrucks.map(t=><option key={t.id} value={t.id}>{t.label} · {t.code}</option>)}</select></label>
@@ -107,10 +109,10 @@ export default function RouteManagement() {
       </div>
       <label className="route-notes-label">Instrucciones para el conductor<textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Indicaciones, horario o información de la jornada…"/></label>
       <div className="route-order-picker">
-        <div className="panel-heading"><div><h3>Pedidos sin ruta asignada</h3><p>{selectedOrders.length} seleccionados · {orders.length} disponibles</p></div></div>
-        {orders.length ? orders.map(o=><label className="route-order-option" key={o.id}><input type="checkbox" checked={selectedOrders.includes(o.id)} onChange={e=>setSelectedOrders(current=>e.target.checked?[...current,o.id]:current.filter(id=>id!==o.id))}/><span><b>Pedido #{o.order_number} · {customerName.get(o.customer_id) || "Cliente"}</b><small>{o.status.replaceAll("_"," ")} · {o.requested_for ? formatChileDateTime(o.requested_for) : "Sin horario"} · {formatCLP(Number(o.total||0))}</small></span></label>) : <div className="empty-state">No hay pedidos disponibles. Los pedidos que ya pertenecen a una ruta no se pueden asignar otra vez.</div>}
+        <div className="panel-heading"><div><h3>Pedidos (opcional)</h3><p>{selectedOrders.length} seleccionados · {orders.length} disponibles</p></div></div>
+        {orders.length ? orders.map(o=><label className="route-order-option" key={o.id}><input type="checkbox" checked={selectedOrders.includes(o.id)} onChange={e=>setSelectedOrders(current=>e.target.checked?[...current,o.id]:current.filter(id=>id!==o.id))}/><span><b>Pedido #{o.order_number} · {customerName.get(o.customer_id) || "Cliente"}</b><small>{o.status.replaceAll("_"," ")} · {o.requested_for ? formatChileDateTime(o.requested_for) : "Sin horario"} · {formatCLP(Number(o.total||0))}</small></span></label>) : <div className="empty-state">No hay pedidos pendientes para agregar. Puedes crear la ruta igualmente; el conductor podrá registrar clientes y ventas directamente durante el recorrido.</div>}
       </div>
-      <button className="primary-button" disabled={busy || !truckId || !driverId || !selectedOrders.length} onClick={createRoute}>{busy ? "Procesando…" : "Crear y asignar ruta"}</button>
+      <button className="primary-button" disabled={busy || !truckId || !driverId} onClick={createRoute}>{busy ? "Procesando…" : selectedOrders.length ? "Crear y asignar ruta" : "Crear ruta sin pedidos"}</button>
       {(!drivers.length || !availableTrucks.length) && <p className="tiny-note">Para crear una ruta necesitas al menos un usuario con rol Conductor y un camión operativo disponible. Primero registra la cuenta del trabajador y asígnale su rol en Equipo.</p>}
     </section>
     <section className="panel">
