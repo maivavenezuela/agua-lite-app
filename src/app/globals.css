@@ -204,3 +204,48 @@ button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.
 .cart-summary .cart-total{padding-top:10px;border-top:1px solid #bae6fd;color:#0f172a;font-size:13px}
 .cart-total strong{font-size:16px}
 @media(max-width:680px){.product-cart-head{align-items:flex-start;flex-direction:column}.product-cart-head button{width:100%}.product-cart-line{grid-template-columns:1fr 100px}.product-cart-line .cart-remove{grid-column:1/-1}.cart-summary>div{align-items:flex-start}.cart-summary>div b{text-align:right}}
+
+
+/* Ventas directas por ruta y revisión administrativa */
+.quick-sale-panel{border-color:#bae6fd;background:linear-gradient(180deg,#f8fcff 0%,#fff 42%)}
+.quick-sale-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.quick-sale-line{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(75px,.55fr) minmax(100px,.7fr) auto;gap:9px;align-items:end;padding:12px;border:1px solid #e2eaf0;border-radius:12px;background:#f8fbfd}
+.quick-sale-line .driver-label{min-width:0}
+.quick-sale-line .cart-remove{height:37px}
+.quick-sale-total{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:13px;border:1px solid #bae6fd;background:#f0f9ff;border-radius:12px}
+.quick-sale-total>div{display:grid;gap:5px}
+.quick-sale-total span{font-size:10px;color:#64748b}
+.quick-sale-total b{font-size:15px;color:#0f172a}
+.route-sales-admin{display:grid;gap:15px}
+.route-sales-filters{display:grid;grid-template-columns:1fr minmax(200px,.5fr);gap:12px;margin-bottom:15px}
+.route-sales-filters label{display:grid;gap:6px;font-size:10px;font-weight:800;color:#475569}
+.route-sales-filters input,.route-sales-filters select{width:100%;padding:10px 12px;border:1px solid #dbe4ec;border-radius:9px;background:#fff;color:#0f172a;font-size:12px}
+.route-sales-list{display:grid;gap:12px}
+.route-sale-card{border:1px solid #e2eaf0;border-radius:14px;padding:15px;background:#fff}
+.route-sale-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:15px}
+.route-sale-card-head h4{font-size:15px;margin:5px 0}
+.route-sale-card-head p,.route-sale-meta,.route-sale-payment small,.route-sale-notes{font-size:10px;color:#64748b;margin:0}
+.route-sale-card-head>strong{font-size:18px;color:#075985;white-space:nowrap}
+.route-sale-meta{display:flex;gap:15px;flex-wrap:wrap;margin:10px 0}
+.route-sale-items{display:grid;gap:7px;padding:11px 0;border-top:1px solid #edf2f6;border-bottom:1px solid #edf2f6}
+.route-sale-items>div{display:flex;justify-content:space-between;gap:12px;font-size:11px}
+.route-sale-balances{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:11px 0}
+.route-sale-balances>div{display:grid;gap:5px;padding:10px;background:#f8fafc;border-radius:9px}
+.route-sale-balances small{font-size:9px;color:#64748b}
+.route-sale-balances b{font-size:12px}
+.route-sale-payments{display:grid;gap:8px}
+.route-sale-payment{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px}
+.route-sale-payment>div{display:grid;gap:5px}
+.route-sale-payment b{font-size:11px}
+.route-sale-payment button{font-size:10px;padding:9px 12px;white-space:nowrap}
+.route-sale-notes{margin-top:10px}
+@media(max-width:680px){
+ .quick-sale-two,.route-sales-filters{grid-template-columns:1fr}
+ .quick-sale-line{grid-template-columns:1fr 1fr}
+ .quick-sale-line .driver-label:first-child{grid-column:1/-1}
+ .quick-sale-line .cart-remove{grid-column:1/-1}
+ .quick-sale-total,.route-sale-balances{grid-template-columns:1fr}
+ .route-sale-card-head{flex-direction:column}
+ .route-sale-payment{align-items:flex-start;flex-direction:column}
+ .route-sale-payment button{width:100%}
+}
