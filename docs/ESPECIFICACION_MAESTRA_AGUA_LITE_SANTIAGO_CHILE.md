@@ -165,3 +165,20 @@ Cada trabajador utiliza su propia cuenta. No se comparten credenciales administr
 - Completar pruebas integrales con cuentas y datos ficticios.
 - Revisar RLS, permisos y funciones privilegiadas.
 - No sustituir la versión de producción hasta aprobar el flujo completo de pedido, carga, ruta, entrega, cobro, devolución y cierre.
+
+
+## 11. Ventas directas durante una ruta
+
+- El conductor o ayudante puede registrar una venta desde una parada de la ruta activa sin crear un pedido previo.
+- Cada venta queda asociada a ruta, camión, cliente, dirección, usuario que la registró y fecha.
+- Se pueden registrar varios productos, cantidades y precios unitarios. El precio se revisa antes de guardar; no se inventan tarifas ni tramos mayoristas.
+- Se puede pegar un mensaje de texto para precargar cliente, dirección, productos, cantidades, precios, préstamo/devolución de bidones y pago. El usuario debe revisar y corregir la interpretación antes de guardar.
+- Las ventas descuentan existencias del camión y generan un cargo al cliente.
+- Los bidones prestados y devueltos se registran como movimientos de envases y actualizan los préstamos pendientes del cliente; no se suman como productos vendidos.
+- Los únicos métodos de pago son efectivo y transferencia.
+- El efectivo se registra como cobro confirmado en la caja del camión.
+- La transferencia queda pendiente de confirmación administrativa. No entra a caja ni se considera cobro aplicado hasta confirmarse.
+- El saldo no pagado queda como crédito. Las transferencias pendientes se muestran por separado y no se confunden con crédito vencido.
+- Administración dispone de un historial filtrable por ruta, con cliente, dirección, camión, conductor, ayudante, productos, total, bidones prestados/devueltos, pagos confirmados, transferencias pendientes y crédito.
+- La confirmación de transferencias registra usuario y fecha, aplica el pago al cargo correcto y crea el movimiento de caja correspondiente.
+- No se permite confirmar dos veces una misma transferencia; las acciones quedan auditadas.
