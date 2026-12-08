@@ -248,7 +248,7 @@ export default function Home() {
         p_idempotency_key:crypto.randomUUID()
       });
       if(e) throw e;
-      setNotice("Carga registrada. El camión quedó en ruta.");
+      setNotice("Carga registrada y guardada en el inventario del camión. No se creó ni inició ninguna ruta; créala desde Rutas y equipo.");
       setLoadForm({truck_id:"",container_type_id:"",container_quantity:"0"}); setLoadProductItems([]);
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo registrar la carga.");}
