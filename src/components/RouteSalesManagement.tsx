@@ -24,6 +24,7 @@ export default function RouteSalesManagement(){
   setLoading(false);
  },[]);
  useEffect(()=>{load().catch(e=>{setError(e.message||"No se pudo cargar el historial de ventas.");setLoading(false);});},[load]);
+ const routeOptions=useMemo(()=>{const unique=new Map<string,Row>();for(const sale of sales)unique.set(sale.route_id,sale);return Array.from(unique.values());},[sales]);
  const filtered=useMemo(()=>sales.filter(s=>{
   const haystack=[s.customer_name,s.address,s.truck_label,s.driver_name,s.helper_name].join(" ").toLowerCase();
   const matches=haystack.includes(search.toLowerCase());
@@ -58,7 +59,7 @@ export default function RouteSalesManagement(){
    <div className="panel-heading"><div><h3>Historial de ventas por ruta</h3><p>Ventas sin pedido previo, asociadas al camión, conductor, ayudante y recorrido</p></div><button className="secondary-button" onClick={()=>{setLoading(true);load().catch(e=>{setError(e.message);setLoading(false);});}}>Actualizar</button></div>
    <div className="route-sales-filters">
     <label>Buscar<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cliente, dirección, camión o trabajador"/></label>
-    <label>Ruta<select value={routeFilter} onChange={e=>setRouteFilter(e.target.value)}><option value="all">Todas las rutas</option>{Array.from(new Map(sales.map(s=>[s.route_id,s])).values()).map(s=><option key={s.route_id} value={s.route_id}>{s.truck_label} · {formatChileDate(s.route_date)} · {s.driver_name||"Conductor"}</option>)}</select></label>
+    <label>Ruta<select value={routeFilter} onChange={e=>setRouteFilter(e.target.value)}><option value="all">Todas las rutas</option>{routeOptions.map(s=><option key={s.route_id} value={s.route_id}>{s.truck_label} · {formatChileDate(s.route_date)} · {s.driver_name||"Conductor"}</option>)}</select></label>
     <label>Estado de transferencia<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Todas las ventas</option><option value="pending">Con transferencia pendiente</option><option value="confirmed">Sin transferencias pendientes</option></select></label>
    </div>
    {!filtered.length?<div className="empty-state">No hay ventas directas que coincidan con el filtro.</div>:<div className="route-sales-list">
@@ -68,7 +69,7 @@ export default function RouteSalesManagement(){
      const pending=payments.filter(p=>p.status==="pending").reduce((n,p)=>n+Number(p.amount||0),0);
      const credit=Math.max(0,Number(s.total||0)-confirmed-pending);
      return <article className="route-sale-card" key={s.id}>
-      <div className="route-sale-card-head"><div><span className="eyebrow">{formatChileDateTime(s.created_at)} · {s.truck_label||"Camión"}</span><h4>{s.customer_name}</h4><p>{s.address||"Sin dirección"} · Ruta {formatChileDateTime(s.route_date)}</p></div><strong>{money(Number(s.total||0))}</strong></div>
+      <div className="route-sale-card-head"><div><span className="eyebrow">{formatChileDateTime(s.created_at)} · {s.truck_label||"Camión"}</span><h4>{s.customer_name}</h4><p>{s.address||"Sin dirección"} · Ruta {formatChileDate(s.route_date)}</p></div><strong>{money(Number(s.total||0))}</strong></div>
       <div className="route-sale-meta"><span>Conductor: {s.driver_name||"—"}</span><span>Ayudante: {s.helper_name||"—"}</span></div>
       <div className="route-sale-items">{(s.items||[]).map((item:Row,i:number)=><div key={i}><span>{item.quantity} × {item.product_name} ({money(Number(item.unit_price||0))})</span><b>{money(Number(item.line_total||0))}</b></div>)}</div>
       <div className="route-sale-balances"><div><small>Confirmado</small><b>{money(confirmed)}</b></div><div><small>Transferencia pendiente</small><b>{money(pending)}</b></div><div><small>Crédito</small><b>{money(credit)}</b></div></div>
