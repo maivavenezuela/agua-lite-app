@@ -410,7 +410,7 @@ export default function Home() {
             <label>Camión (opcional)<select value={expenseForm.truck_id} onChange={e=>setExpenseForm({...expenseForm,truck_id:e.target.value})}><option value="">Gasto general</option>{trucks.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
             <label>Monto en CLP<input required type="number" min="1" step="1" value={expenseForm.amount} onChange={e=>setExpenseForm({...expenseForm,amount:e.target.value})}/></label>
             <label>Descripción<input required value={expenseForm.description} onChange={e=>setExpenseForm({...expenseForm,description:e.target.value})}/></label>
-            <label>Método de pago<select value={expenseForm.method} onChange={e=>setExpenseForm({...expenseForm,method:e.target.value})}><option value="cash">Efectivo</option><option value="bank_transfer">Transferencia</option><option value="other">Otro</option></select></label>
+            <label>Método de pago<select value={expenseForm.method} onChange={e=>setExpenseForm({...expenseForm,method:e.target.value})}><option value="cash">Efectivo</option><option value="bank_transfer">Transferencia</option></select></label>
             <button className="primary-button" disabled={busy||!expenseForm.category_id}>Guardar gasto</button>
           </form>
         </section>}
