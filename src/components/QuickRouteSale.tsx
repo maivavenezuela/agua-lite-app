@@ -10,7 +10,7 @@ type SaleLine = { product_id: string; quantity: string; unit_price: string };
 const supabase = createClient();
 const money = formatCLP;
 
-export default function QuickRouteSale({ routeId, truckId, onSaved }: { routeId: string; truckId: string; onSaved: () => Promise<void> }) {
+export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; onSaved: () => Promise<void> }) {
   const [products,setProducts]=useState<Row[]>([]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
@@ -50,7 +50,7 @@ export default function QuickRouteSale({ routeId, truckId, onSaved }: { routeId:
     if(!found.length){setError("No detecté productos. Usa formatos como: 11 Lts 20 x1000 o 2 bid 20lt x2500.");return;}
     if(!customerName.trim())setCustomerName(source[0]);
     if(!address.trim()){
-      const candidate=source.slice(1).find(line=>!productRegex.test(line)&&!/\b(efectivo|transferencia|pago|prestado|emprestado|regreso|regres[oó])\b/i.test(line));
+      const candidate=source.slice(1).find(line=>!/(\d+)\s*(?:lts?|rec(?:arga)?|bid(?:ones?)?)\s*(20|10|5)\s*(?:l|lt|lts)?\s*x\s*\$?\s*([\d.]+)/i.test(line)&&!/\b(efectivo|transferencia|pago|prestado|emprestado|regreso|regres[oó])\b/i.test(line));
       if(candidate&&!/^(\d+)\s*(lts?|rec|bid)/i.test(candidate))setAddress(candidate);
     }
     setLines(found);
