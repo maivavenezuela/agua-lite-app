@@ -182,7 +182,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   if (loading) return <main className="driver-loading"><div className="loader"/><p>Preparando tu jornada…</p></main>;
 
   if (!routes.length) return <main className="driver-shell">
-    <header className="driver-top"><div className="brand-mark">AGUA<span>LITE</span></div><button className="driver-logout" onClick={onSignOut}>Salir</button></header>
+    <header className="driver-top"><div><div className="brand-mark">AGUA<span>LITE</span></div><div className="driver-account-details"><strong>{user.user_metadata?.full_name?.trim() || "Equipo Agua Lite"}</strong><span>{user.email}</span></div></div><button className="driver-logout" onClick={onSignOut}>Cerrar sesión</button></header>
     <section className="driver-empty">
       {notice && <div className="alert success">{notice}</div>}{error && <div className="alert error">{error}</div>}
       <div className="driver-empty-icon">🚚</div><p className="eyebrow">PANEL DE REPARTO · CHILE</p>
@@ -195,7 +195,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
   </main>;
 
   return <main className="driver-shell">
-    <header className="driver-top"><div><div className="brand-mark">AGUA<span>LITE</span></div><p className="driver-subtitle">REPARTO · SANTIAGO DE CHILE</p></div><div className="driver-account"><span>{user.user_metadata?.full_name?.trim() || "Equipo Agua Lite"}</span><button className="driver-logout" onClick={onSignOut}>Salir</button></div></header>
+    <header className="driver-top"><div><div className="brand-mark">AGUA<span>LITE</span></div><p className="driver-subtitle">REPARTO · SANTIAGO DE CHILE</p></div><div className="driver-account"><div className="driver-account-details"><strong>{user.user_metadata?.full_name?.trim() || "Equipo Agua Lite"}</strong><span>{user.email}</span></div><button className="driver-logout" onClick={onSignOut}>Cerrar sesión</button></div></header>
     {error && <div className="alert error">{error}</div>}{notice && <div className="alert success">{notice}</div>}
     <section className="driver-hero driver-home-hero">
       <div className="driver-home-copy">
