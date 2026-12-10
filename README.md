@@ -21,7 +21,6 @@ Comunas cargadas para la cobertura inicial: Santiago Centro, Providencia, Las Co
 - Next.js App Router + React + TypeScript.
 - Tailwind CSS.
 - Supabase PostgreSQL, Authentication y Row Level Security (RLS).
-- Gemini API en un Route Handler del servidor.
 - Vercel con despliegue desde GitHub.
 - Google Maps para abrir la navegación de cada entrega.
 
@@ -41,9 +40,8 @@ No subas secretos a GitHub.
 
 - `NEXT_PUBLIC_SUPABASE_URL`: URL del proyecto Supabase.
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: clave pública/publishable de Supabase.
-- `GEMINI_API_KEY`: clave privada de Google AI Studio; solo se usa en el servidor.
 
-Las variables públicas de Supabase están configuradas en Vercel para los entornos existentes. `GEMINI_API_KEY` debe estar configurada como variable cifrada en Vercel para habilitar la interpretación de pedidos con IA. Nunca compartas claves privadas en el chat ni en el repositorio.
+Las variables públicas de Supabase están configuradas en Vercel para los entornos existentes. Los pedidos y ventas se registran manualmente; no se utiliza interpretación automática de mensajes.
 
 ## Base de datos y transición
 
@@ -68,7 +66,7 @@ Cada trabajador utiliza su propia cuenta. Administración asigna los permisos de
 - Inicio de administración para la primera cuenta.
 - Resumen operativo.
 - Registro y consulta de clientes y direcciones.
-- Creación de pedidos con precio calculado desde las tarifas activas.
+- Creación manual de pedidos con precio calculado desde las tarifas activas.
 - Catálogo de productos, tarifas y tipos de envases.
 - Flota de camiones e inventario por ubicación.
 - Carga de camiones y recepción de devoluciones.

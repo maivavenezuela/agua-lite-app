@@ -44,7 +44,6 @@ La lista se administra desde el catálogo de zonas. No se debe asumir cobertura 
 - Aplicación web y PWA: Next.js, React, TypeScript y Tailwind CSS.
 - Datos, autenticación y permisos: Supabase PostgreSQL, Auth y RLS.
 - Hosting y despliegues: Vercel.
-- Interpretación asistida de pedidos: Gemini API en servidor, cuando se configure la clave.
 - Navegación de entregas: Google Maps mediante enlaces de destino.
 - WhatsApp: integración futura mediante WhatsApp Cloud API/webhook.
 
@@ -55,12 +54,11 @@ Las claves privadas nunca se guardan en el navegador ni en el repositorio.
 ### 5.1 Recepción y creación de pedidos
 
 1. El pedido llega por WhatsApp, teléfono o registro manual.
-2. La IA puede interpretar el mensaje y proponer un borrador estructurado.
-3. Despacho revisa cliente, productos, cantidades, dirección, comuna, fecha y notas.
-4. Un usuario autorizado confirma el pedido y el sistema calcula el precio desde la tarifa activa.
-5. Los pedidos quedan disponibles para asignación a ruta.
+2. Despacho registra manualmente cliente, productos, cantidades, dirección, comuna, fecha y notas.
+3. Un usuario autorizado confirma el pedido y el sistema calcula el precio desde la tarifa activa.
+4. Los pedidos quedan disponibles para asignación a ruta.
 
-La IA no debe crear ni confirmar pedidos, modificar precios o prometer horarios sin revisión humana.
+No se incluye interpretación automática de mensajes ni creación de pedidos mediante IA.
 
 ### 5.2 Despacho y carga
 
