@@ -232,7 +232,7 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
     </section>
     {route.status === "on_route" && <QuickRouteSale routeId={route.id} truckCode={route.truck.code} truckStock={route.stock || []} onSaved={loadWorkspace}/>}
     {route.status === "on_route" && !stops.some((s:AnyRow)=>["pending","assigned","on_route"].includes(s.status)) && <section className="driver-panel driver-closing-panel">
-      <div className="driver-section-head"><div><h2>Cierre de caja del camión</h2><p>Cuadra el efectivo recaudado antes de regresar a planta</p></div></div>
+      <div className="driver-section-head"><div><h2>Cierre de ruta</h2><p>Registra el efectivo recaudado durante este recorrido. El cuadre diario del camión es independiente.</p></div></div>
       <div className="driver-cash-summary">
         <div><span>Efectivo recibido</span><b>{moneyCLP(Number(route.cash_summary?.cash_received || 0))}</b></div>
         <div><span>Gastos en efectivo</span><b>{moneyCLP(Number(route.cash_summary?.cash_expenses || 0))}</b></div>
@@ -240,10 +240,10 @@ export default function DriverWorkspace({ user, roles, onSignOut }: { user: AnyR
         <div><span>Efectivo esperado</span><b>{moneyCLP(Number(route.cash_summary?.expected_cash || 0))}</b></div>
       </div>
       <form className="driver-form" onSubmit={(e)=>{e.preventDefault();setRouteStatus("closed");}}>
-        <label className="driver-label">Efectivo contado y declarado (CLP)<input required type="number" min="0" step="1" value={declaredCash} onChange={e=>setDeclaredCash(e.target.value)} placeholder="Ingresa el efectivo que entregas"/></label>
+        <label className="driver-label">Efectivo contado de esta ruta (CLP)<input required type="number" min="0" step="1" value={declaredCash} onChange={e=>setDeclaredCash(e.target.value)} placeholder="Ingresa el efectivo que entregas"/></label>
         <label className="driver-label">Observaciones del cierre<textarea value={closingNotes} onChange={e=>setClosingNotes(e.target.value)} placeholder="Diferencias, comprobantes o comentarios…"/></label>
-        <button className="primary-button driver-submit" disabled={busy || declaredCash === ""}>{busy?"Enviando cierre…":"Enviar cierre de caja y finalizar ruta"}</button>
-        <p className="tiny-note">El sistema guardará el efectivo esperado, el declarado y la diferencia para revisión de administración. El camión quedará pendiente de recepción en planta.</p>
+        <button className="primary-button driver-submit" disabled={busy || declaredCash === ""}>{busy?"Enviando cierre…":"Cerrar esta ruta"}</button>
+        <p className="tiny-note">El sistema guardará el efectivo esperado, el declarado y la diferencia de esta ruta. Regresa a planta para registrar la devolución antes de cargar y salir en otro recorrido.</p>
       </form>
     </section>}
     {stop && <section className="driver-panel" id="driver-delivery">
