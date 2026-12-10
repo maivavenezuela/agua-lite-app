@@ -13,8 +13,9 @@ const money = formatCLP;
 export default function QuickRouteSale({ routeId, truckCode, truckStock, onSaved }: { routeId: string; truckCode: string; truckStock: Row[]; onSaved: () => Promise<void> }) {
   // DriverWorkspace receives this stock from al_driver_workspace(), a SECURITY DEFINER RPC.
   // Do not query al_stock_balances directly here: drivers/helpers may not have table SELECT access.
+  // Keep quick sale available without a pre-existing order.
+  // Zero-stock products remain visible but cannot be selected.
   const products = useMemo<Row[]>(() => (truckStock || [])
-    .filter((item: Row) => Number(item.quantity) > 0)
     .map((item: Row): Row => ({
       product_id: String(item.product_id),
       sku: item.sku,
@@ -64,15 +65,16 @@ export default function QuickRouteSale({ routeId, truckCode, truckStock, onSaved
   return <section className="driver-panel quick-sale-panel" id="quick-route-sale">
     <div className="driver-section-head"><div><h2>＋ Venta rápida en ruta</h2><p>Registra una venta de minimarket o cliente sin crear un pedido</p></div><span className="driver-route-active">Sin pedido previo</span></div>
     {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
-    {products.length===0?<p className="driver-hint">Este camión no tiene productos disponibles cargados. Solicita a administración registrar la carga antes de vender.</p>:<form className="driver-form" onSubmit={submit}>
-      <p className="driver-hint">Selecciona únicamente productos que estén cargados actualmente en {truckCode}. El stock disponible se muestra junto a cada producto y se valida nuevamente al guardar.</p>
+    {products.length===0&&<p className="driver-hint">No se recibió el inventario de {truckCode}. Puedes preparar la venta sin pedido previo; para guardarla, el camión debe tener existencias disponibles.</p>}
+    <form className="driver-form" onSubmit={submit}>
+      <p className="driver-hint">No necesitas crear un pedido previo. Selecciona un producto con existencias en {truckCode}; el inventario se valida nuevamente al guardar.</p>
       <div className="quick-sale-two">
         <label className="driver-label">Nombre del minimarket / cliente<input required value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="MiniM Calipso"/></label>
         <label className="driver-label">Dirección<input required value={address} onChange={e=>setAddress(e.target.value)} placeholder="Calle y número, comuna"/></label>
       </div>
       <h3>Productos y precios</h3>
       {lines.map((line,index)=><div className="quick-sale-line" key={index}>
-        <label className="driver-label">Producto<select required value={line.product_id} onChange={e=>setLine(index,{product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.product_id} value={p.product_id}>{p.product_name} · Disponible: {p.quantity}</option>)}</select></label>
+        <label className="driver-label">Producto<select required value={line.product_id} onChange={e=>setLine(index,{product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.product_id} value={p.product_id} disabled={Number(p.quantity)<=0}>{p.product_name} · {Number(p.quantity)>0 ? "Disponible: " + p.quantity : "Sin existencias"}</option>)}</select></label>
         <label className="driver-label">Cantidad<input required type="number" min="1" step="1" value={line.quantity} onChange={e=>setLine(index,{quantity:e.target.value})}/></label>
         <label className="driver-label">Precio unitario<input required type="number" min="0" step="1" value={line.unit_price} onChange={e=>setLine(index,{unit_price:e.target.value})} placeholder="CLP"/></label>
         <button type="button" className="cart-remove" onClick={()=>setLines(current=>current.filter((_,i)=>i!==index))}>Quitar</button>
@@ -92,6 +94,6 @@ export default function QuickRouteSale({ routeId, truckCode, truckStock, onSaved
       <label className="driver-label">Observaciones<textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Detalles de la parada…"/></label>
       <button className="primary-button driver-submit" disabled={busy||!lines.some(l=>l.product_id&&Number(l.quantity)>0)||!customerName.trim()||!address.trim()}>{busy?"Guardando venta…":"Guardar venta en esta ruta"}</button>
       <p className="tiny-note">Solo se permiten efectivo y transferencia. La transferencia queda pendiente hasta que administración la confirme. El saldo no pagado queda como crédito del cliente.</p>
-    </form>}
+    </form>
   </section>;
 }
