@@ -442,7 +442,7 @@ export default function Home() {
               <button className="primary-button" disabled={busy||(!openingProductItems.some(line=>line.product_id&&Number(line.quantity)>0)&&!openingForm.container_type_id)}>Establecer inventario inicial</button>
             </form>
           </section>
-          <section className="panel"><div className="panel-heading"><div><h3>Agregar existencias a planta</h3><p>Registra compras y reposiciones las veces que lo necesites. No modifica el inventario inicial.</p></div></div>
+          <section className="panel plant-stock-entry-panel"><div className="panel-heading"><div><h3>Agregar existencias a planta</h3><p>Registra compras y reposiciones las veces que lo necesites. No modifica el inventario inicial.</p></div></div>
             <form className="form-stack" onSubmit={addPlantStock}>
               <label>Producto<select required value={plantEntryForm.product_id} onChange={e=>setPlantEntryForm({...plantEntryForm,product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}</select></label>
               {plantEntryForm.product_id&&<p className="cell-sub">Existencia actual en planta: <b>{Number(stock.find(r=>r.product_id===plantEntryForm.product_id)?.quantity||0)} unidades</b></p>}
