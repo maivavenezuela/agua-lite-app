@@ -106,6 +106,22 @@ export default function RouteManagement() {
     finally{setBusy(false);}
   }
 
+  async function cancelRoute(route:AnyRow){
+    const assignedCount=idsForRoute(route.id).length;
+    const message=assignedCount
+      ? `¿Anular la ruta del ${formatChileDate(route.route_date)}? Los ${assignedCount} pedidos pendientes volverán a quedar disponibles. No se borrarán ventas, movimientos ni historial.`
+      : `¿Anular la ruta del ${formatChileDate(route.route_date)}? La ruta quedará en el historial como anulada. No se borrará información.`;
+    if(!window.confirm(message))return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      const {data,error:e}=await supabase.rpc("al_admin_cancel_route",{p_route_id:route.id});
+      if(e)throw e;
+      setNotice(data?.released_orders? `Ruta anulada. ${data.released_orders} pedido(s) volvieron a quedar disponibles.`:"Ruta anulada correctamente. El registro se conserva en el historial.");
+      setEditRouteId("");await loadData();
+    }catch(e:unknown){setError(e instanceof Error?e.message:"No se pudo anular la ruta.");}
+    finally{setBusy(false);}
+  }
+
   function toggleEditOrder(id:string,checked:boolean){
     setEditOrderIds(current=>checked?[...current,id]:current.filter(x=>x!==id));
   }
@@ -164,8 +180,11 @@ export default function RouteManagement() {
       {routes.length?<div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Conductor</th><th>Estado</th><th>Acción</th></tr></thead><tbody>{routes.map(r=><tr key={r.id}>
         <td>{formatChileDate(r.route_date)}</td><td>{trucks.find(t=>t.id===r.truck_id)?.label||"Camión asignado"}</td>
         <td>{staff.find(s=>s.id===r.driver_id)?.name||"Conductor"}</td>
-        <td><span className={"status "+r.status}>{r.status==="on_route"?"En ruta":r.status==="closed"?"Cerrada":r.status==="planned"?"Planificada":r.status==="loading"?"En carga":r.status}</span></td>
-        <td>{r.status!=="closed"&&!closings.some(c=>c.route_id===r.id)?<button className="secondary-button" disabled={busy} onClick={()=>editRouteId===r.id?setEditRouteId(""):openEditor(r)}>{editRouteId===r.id?"Cerrar editor":"Editar ruta"}</button>:<span className="tiny-note">Bloqueada</span>}</td>
+        <td><span className={"status "+r.status}>{r.status==="on_route"?"En ruta":r.status==="closed"?"Cerrada":r.status==="planned"?"Planificada":r.status==="loading"?"En carga":r.status==="cancelled"?"Anulada":r.status}</span></td>
+        <td><div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+          {["planned","loading","on_route"].includes(r.status)&&!closings.some(c=>c.route_id===r.id)?<button className="secondary-button" disabled={busy} onClick={()=>editRouteId===r.id?setEditRouteId(""):openEditor(r)}>{editRouteId===r.id?"Cerrar editor":"Editar ruta"}</button>:null}
+          {r.status==="planned"?<button type="button" className="secondary-button" disabled={busy} onClick={()=>cancelRoute(r)}>Anular ruta</button>:r.status==="cancelled"?<span className="tiny-note">Anulada</span>:r.status==="closed"||closings.some(c=>c.route_id===r.id)?<span className="tiny-note">Protegida</span>:<span className="tiny-note">No anulable: ya iniciada</span>}
+        </div></td>
       </tr>)}</tbody></table></div>:<div className="empty-state">Todavía no se han creado rutas.</div>}
 
       {editRouteId&&(()=>{
