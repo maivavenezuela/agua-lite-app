@@ -36,6 +36,7 @@ export default function Home() {
   const [products,setProducts] = useState<Row[]>([]);
   const [zones,setZones] = useState<Row[]>([]);
   const [stock,setStock] = useState<Row[]>([]);
+  const [plantEntries,setPlantEntries] = useState<Row[]>([]);
   const [truckStock,setTruckStock] = useState<Row[]>([]);
   const [truckContainerStock,setTruckContainerStock] = useState<Row[]>([]);
   const [truckLoads,setTruckLoads] = useState<Row[]>([]);
@@ -51,6 +52,7 @@ export default function Home() {
   const [expenseForm,setExpenseForm] = useState({category_id:"",truck_id:"",amount:"",description:"",method:"cash"});
   const [openingForm,setOpeningForm] = useState({container_type_id:"",full:"0",empty:"0",damaged:"0"});
   const [openingProductItems,setOpeningProductItems] = useState<ProductCartLine[]>([]);
+  const [plantEntryForm,setPlantEntryForm] = useState({product_id:"",quantity:"",reason:"purchase",notes:""});
   const [loadForm,setLoadForm] = useState({truck_id:"",container_type_id:"",container_quantity:"0"});
   const [loadProductItems,setLoadProductItems] = useState<ProductCartLine[]>([]);
   const [returnForm,setReturnForm] = useState({truck_id:"",container_type_id:"",full:"0",empty:"0",damaged:"0"});
@@ -75,7 +77,7 @@ export default function Home() {
     setRoles(roleCodes);
     if (!roleCodes.length) { setLoading(false); return; }
 
-    const [c,o,t,p,z,s,ct,e,ec,b,types,allStock,allContainerStock,loads,returns] = await Promise.all([
+    const [c,o,t,p,z,s,ct,e,ec,b,types,allStock,allContainerStock,loads,returns,entries] = await Promise.all([
       supabase.from("al_customers").select("id,name,phone,customer_type,zone_id,created_at").order("created_at",{ascending:false}).limit(100),
       supabase.from("al_orders").select("id,order_number,status,total,requested_for,created_at,customer_id").order("created_at",{ascending:false}).limit(100),
       supabase.from("al_trucks").select("id,code,label,status,operational,plate").order("code"),
@@ -90,11 +92,12 @@ export default function Home() {
       supabase.from("al_stock_balances").select("product_id,sku,product_name,location_code,location_name,quantity"),
       supabase.from("al_container_balances").select("container_code,container_name,location_code,location_name,container_state,quantity"),
       supabase.from("al_truck_loads").select("id,truck_id,loaded_at,notes,status").order("loaded_at",{ascending:false}).limit(20),
-      supabase.from("al_truck_returns").select("id,truck_id,returned_at,notes").order("returned_at",{ascending:false}).limit(20)
+      supabase.from("al_truck_returns").select("id,truck_id,returned_at,notes").order("returned_at",{ascending:false}).limit(20),
+      supabase.from("al_stock_movements").select("id,product_id,quantity,reason,notes,created_at,product:al_products(name,sku)").eq("reference_type","plant_stock_entry").order("created_at",{ascending:false}).limit(20)
     ]);
-    for (const result of [c,o,t,p,z,s,ct,e,ec,b,types,allStock,allContainerStock,loads,returns]) if (result.error) throw result.error;
+    for (const result of [c,o,t,p,z,s,ct,e,ec,b,types,allStock,allContainerStock,loads,returns,entries]) if (result.error) throw result.error;
     setCustomers(c.data||[]); setOrders(o.data||[]); setTrucks(t.data||[]); setProducts(p.data||[]); setZones(z.data||[]);
-    setStock(s.data||[]); setContainers(ct.data||[]); setExpenses(e.data||[]); setExpenseCategories(ec.data||[]); setBalances(b.data||[]); setContainerTypes(types.data||[]);
+    setStock(s.data||[]); setPlantEntries(entries.data||[]); setContainers(ct.data||[]); setExpenses(e.data||[]); setExpenseCategories(ec.data||[]); setBalances(b.data||[]); setContainerTypes(types.data||[]);
     setTruckStock((allStock.data||[]).filter((row:Row)=>row.location_code!=="PLANT"));
     setTruckContainerStock((allContainerStock.data||[]).filter((row:Row)=>row.location_code!=="PLANT"));
     setTruckLoads(loads.data||[]); setTruckReturns(returns.data||[]);
@@ -244,6 +247,27 @@ export default function Home() {
       setOpeningForm({container_type_id:"",full:"0",empty:"0",damaged:"0"});
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo establecer el inventario inicial.");}
+    finally {setBusy(false);}
+  }
+
+  async function addPlantStock(event:FormEvent) {
+    event.preventDefault();setBusy(true);setError("");setNotice("");
+    try {
+      const quantity=Number(plantEntryForm.quantity);
+      if(!plantEntryForm.product_id) throw new Error("Selecciona un producto.");
+      if(!Number.isSafeInteger(quantity)||quantity<=0) throw new Error("La cantidad debe ser un número entero mayor que cero.");
+      const {data,error:e}=await supabase.rpc("al_add_plant_stock",{
+        p_product_id:plantEntryForm.product_id,
+        p_quantity:quantity,
+        p_reason:plantEntryForm.reason,
+        p_notes:plantEntryForm.notes.trim()||null,
+        p_idempotency_key:crypto.randomUUID()
+      });
+      if(e) throw e;
+      setNotice(data?.duplicate?"Este ingreso ya había sido registrado; no se volvió a sumar.":"Existencias agregadas correctamente a Planta / Bodega.");
+      setPlantEntryForm({product_id:"",quantity:"",reason:"purchase",notes:""});
+      await loadData();
+    } catch(e:any) {setError(e.message||"No se pudieron agregar las existencias.");}
     finally {setBusy(false);}
   }
 
@@ -418,6 +442,16 @@ export default function Home() {
               <button className="primary-button" disabled={busy||(!openingProductItems.some(line=>line.product_id&&Number(line.quantity)>0)&&!openingForm.container_type_id)}>Establecer inventario inicial</button>
             </form>
           </section>
+          <section className="panel"><div className="panel-heading"><div><h3>Agregar existencias a planta</h3><p>Registra compras y reposiciones las veces que lo necesites. No modifica el inventario inicial.</p></div></div>
+            <form className="form-stack" onSubmit={addPlantStock}>
+              <label>Producto<select required value={plantEntryForm.product_id} onChange={e=>setPlantEntryForm({...plantEntryForm,product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}</select></label>
+              {plantEntryForm.product_id&&<p className="cell-sub">Existencia actual en planta: <b>{Number(stock.find(r=>r.product_id===plantEntryForm.product_id)?.quantity||0)} unidades</b></p>}
+              <label>Cantidad que ingresa<input required type="number" min="1" step="1" inputMode="numeric" value={plantEntryForm.quantity} onChange={e=>setPlantEntryForm({...plantEntryForm,quantity:e.target.value})} placeholder="Ej. 50"/></label>
+              <label>Motivo<select value={plantEntryForm.reason} onChange={e=>setPlantEntryForm({...plantEntryForm,reason:e.target.value})}><option value="purchase">Compra</option><option value="replenishment">Reposición</option><option value="adjustment">Ajuste positivo</option><option value="other">Otro</option></select></label>
+              <label>Nota (opcional)<textarea rows={2} value={plantEntryForm.notes} onChange={e=>setPlantEntryForm({...plantEntryForm,notes:e.target.value})} placeholder="Proveedor, factura o detalle del ingreso"/></label>
+              <button className="primary-button" disabled={busy||!plantEntryForm.product_id||!plantEntryForm.quantity||Number(plantEntryForm.quantity)<=0}>Agregar existencias</button>
+            </form>
+          </section>
           <section className="panel"><div className="panel-heading"><div><h3>Cargar camión</h3><p>Traslada existencias de planta al camión</p></div></div>
             <form className="form-stack" onSubmit={loadTruck}>
               <label>Camión<select required value={loadForm.truck_id} onChange={e=>setLoadForm({...loadForm,truck_id:e.target.value})}><option value="">Seleccionar camión</option>{trucks.filter(t=>t.operational&&t.status==="available").map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
@@ -443,6 +477,9 @@ export default function Home() {
           <div className="table-wrap"><table><thead><tr><th>Producto</th><th>SKU</th><th>Unidad</th></tr></thead><tbody>{products.map(p=><tr key={p.id}><td><b>{p.name}</b></td><td>{p.sku}</td><td>{p.unit}</td></tr>)}</tbody></table></div>
           {stock.length?<div className="table-wrap"><table><thead><tr><th>Producto</th><th>Código</th><th>Disponible</th></tr></thead><tbody>{stock.map((r,i)=><tr key={i}><td><b>{r.product_name}</b></td><td>{r.sku}</td><td>{r.quantity}</td></tr>)}</tbody></table></div>:<div className="empty-state">No hay movimientos de stock todavía.</div>}
         </section>
+        {isAdmin&&<section className="panel"><div className="panel-heading"><div><h3>Historial de ingresos a planta</h3><p>Últimos 20 ingresos registrados, con su motivo y fecha.</p></div></div>
+          {plantEntries.length?<div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Producto</th><th>Motivo</th><th>Cantidad</th><th>Nota</th></tr></thead><tbody>{plantEntries.map(r=>{const product=Array.isArray(r.product)?r.product[0]:r.product;const reasonLabels:Record<string,string>={purchase:"Compra",replenishment:"Reposición",adjustment:"Ajuste positivo",other:"Otro"};return <tr key={r.id}><td>{dateTime(r.created_at)}</td><td><b>{product?.name||"Producto"}</b><span className="cell-sub">{product?.sku||""}</span></td><td>{reasonLabels[r.reason]||r.reason||"—"}</td><td><b>+{r.quantity}</b></td><td>{r.notes||"—"}</td></tr>;})}</tbody></table></div>:<div className="empty-state">Todavía no hay ingresos adicionales registrados.</div>}
+        </section>}
         <section className="panel"><div className="panel-heading"><div><h3>Botellones por estado</h3><p>Inventario separado de llenos, vacíos y dañados</p></div></div>
           {containers.length?<div className="table-wrap"><table><thead><tr><th>Tipo</th><th>Estado</th><th>En planta</th></tr></thead><tbody>{containers.map((r,i)=><tr key={i}><td>{r.container_name}</td><td>{r.container_state==="full"?"Lleno":r.container_state==="empty"?"Vacío":"Dañado"}</td><td><b>{r.quantity}</b></td></tr>)}</tbody></table></div>:<div className="empty-state">No hay movimientos de envases todavía.</div>}
         </section>
