@@ -13,9 +13,14 @@ const money = formatCLP;
 export default function QuickRouteSale({ routeId, truckCode, truckStock, onSaved }: { routeId: string; truckCode: string; truckStock: Row[]; onSaved: () => Promise<void> }) {
   // DriverWorkspace receives this stock from al_driver_workspace(), a SECURITY DEFINER RPC.
   // Do not query al_stock_balances directly here: drivers/helpers may not have table SELECT access.
-  const products = useMemo(() => (truckStock || [])
-    .filter((item) => Number(item.quantity) > 0)
-    .map((item) => ({ ...item, product_name: item.name })), [truckStock]);
+  const products = useMemo<Row[]>(() => (truckStock || [])
+    .filter((item: Row) => Number(item.quantity) > 0)
+    .map((item: Row): Row => ({
+      product_id: String(item.product_id),
+      sku: item.sku,
+      quantity: Number(item.quantity),
+      product_name: String(item.name ?? item.product_name ?? "Producto")
+    })), [truckStock]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
