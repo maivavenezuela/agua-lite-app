@@ -452,7 +452,7 @@ export default function Home() {
               <button className="primary-button" disabled={busy||!plantEntryForm.product_id||!plantEntryForm.quantity||Number(plantEntryForm.quantity)<=0}>Agregar existencias</button>
             </form>
           </section>
-          <section className="panel"><div className="panel-heading"><div><h3>Cargar camión</h3><p>Traslada existencias de planta al camión</p></div></div>
+          <section className="panel"><div className="panel-heading"><div><h3>Cargar camión</h3><p>Traslada existencias de planta al camión</p></div></div><p className="tiny-note">Esta acción solo mueve inventario. No crea ni inicia rutas. Para asignar un recorrido, utiliza Rutas y equipo.</p>
             <form className="form-stack" onSubmit={loadTruck}>
               <label>Camión<select required value={loadForm.truck_id} onChange={e=>setLoadForm({...loadForm,truck_id:e.target.value})}><option value="">Seleccionar camión</option>{trucks.filter(t=>t.operational&&t.status==="available").map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
               <ProductCart title="Productos que se cargarán al camión" products={products} items={loadProductItems} onChange={setLoadProductItems} quantityLabel="Unidades"/>
