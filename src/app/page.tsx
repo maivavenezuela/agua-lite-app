@@ -36,6 +36,10 @@ export default function Home() {
   const [products,setProducts] = useState<Row[]>([]);
   const [zones,setZones] = useState<Row[]>([]);
   const [stock,setStock] = useState<Row[]>([]);
+  const [truckStock,setTruckStock] = useState<Row[]>([]);
+  const [truckContainerStock,setTruckContainerStock] = useState<Row[]>([]);
+  const [truckLoads,setTruckLoads] = useState<Row[]>([]);
+  const [truckReturns,setTruckReturns] = useState<Row[]>([]);
   const [containers,setContainers] = useState<Row[]>([]);
   const [expenses,setExpenses] = useState<Row[]>([]);
   const [expenseCategories,setExpenseCategories] = useState<Row[]>([]);
@@ -71,7 +75,7 @@ export default function Home() {
     setRoles(roleCodes);
     if (!roleCodes.length) { setLoading(false); return; }
 
-    const [c,o,t,p,z,s,ct,e,ec,b,types] = await Promise.all([
+    const [c,o,t,p,z,s,ct,e,ec,b,types,allStock,allContainerStock,loads,returns] = await Promise.all([
       supabase.from("al_customers").select("id,name,phone,customer_type,zone_id,created_at").order("created_at",{ascending:false}).limit(100),
       supabase.from("al_orders").select("id,order_number,status,total,requested_for,created_at,customer_id").order("created_at",{ascending:false}).limit(100),
       supabase.from("al_trucks").select("id,code,label,status,operational,plate").order("code"),
@@ -82,11 +86,18 @@ export default function Home() {
       supabase.from("al_expenses").select("id,amount,expense_date,description,truck_id,category_id").order("expense_date",{ascending:false}).limit(50),
       supabase.from("al_expense_categories").select("id,code,name,expense_class").eq("active",true).order("name"),
       supabase.from("al_customer_balances").select("customer_id,balance"),
-      supabase.from("al_container_types").select("id,code,name,capacity_liters").eq("active",true).order("capacity_liters")
+      supabase.from("al_container_types").select("id,code,name,capacity_liters").eq("active",true).order("capacity_liters"),
+      supabase.from("al_stock_balances").select("product_id,sku,product_name,location_code,location_name,quantity"),
+      supabase.from("al_container_balances").select("container_code,container_name,location_code,location_name,container_state,quantity"),
+      supabase.from("al_truck_loads").select("id,truck_id,loaded_at,notes,status").order("loaded_at",{ascending:false}).limit(20),
+      supabase.from("al_truck_returns").select("id,truck_id,returned_at,notes").order("returned_at",{ascending:false}).limit(20)
     ]);
-    for (const result of [c,o,t,p,z,s,ct,e,ec,b,types]) if (result.error) throw result.error;
+    for (const result of [c,o,t,p,z,s,ct,e,ec,b,types,allStock,allContainerStock,loads,returns]) if (result.error) throw result.error;
     setCustomers(c.data||[]); setOrders(o.data||[]); setTrucks(t.data||[]); setProducts(p.data||[]); setZones(z.data||[]);
     setStock(s.data||[]); setContainers(ct.data||[]); setExpenses(e.data||[]); setExpenseCategories(ec.data||[]); setBalances(b.data||[]); setContainerTypes(types.data||[]);
+    setTruckStock((allStock.data||[]).filter((row:Row)=>row.location_code!=="PLANT"));
+    setTruckContainerStock((allContainerStock.data||[]).filter((row:Row)=>row.location_code!=="PLANT"));
+    setTruckLoads(loads.data||[]); setTruckReturns(returns.data||[]);
     setLoading(false);
   },[]);
 
@@ -269,7 +280,7 @@ export default function Home() {
         p_idempotency_key:crypto.randomUUID()
       });
       if(e) throw e;
-      setNotice("Devolución recibida en planta y camión disponible.");
+      setNotice("Devolución registrada. Solo las cantidades indicadas se trasladaron a planta; los productos y envases restantes continúan en el inventario del camión.");
       setReturnForm({truck_id:"",container_type_id:"",full:"0",empty:"0",damaged:"0"}); setReturnProductItems([]);
       await loadData();
     } catch(e:any) {setError(e.message||"No se pudo registrar la devolución.");}
@@ -376,9 +387,25 @@ export default function Home() {
           {orders.length?<div className="table-wrap"><table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha solicitada</th><th>Estado</th><th>Total</th></tr></thead><tbody>{orders.map(o=><tr key={o.id}><td><b>#{o.order_number}</b></td><td>{customerNames.get(o.customer_id)||"Cliente"}</td><td>{dateTime(o.requested_for)}</td><td><span className={"status "+o.status}>{o.status.replaceAll("_"," ")}</span></td><td><b>{money(o.total)}</b></td></tr>)}</tbody></table></div>:<div className="empty-state">Todavía no hay pedidos registrados.</div>}
         </section>
       </div>}
-      {tab==="flota"&&<section className="panel"><div className="panel-heading"><div><h3>Flota de camiones</h3><p>Estado operativo y disponibilidad</p></div></div>
-        <div className="truck-grid">{trucks.map(t=><article className="truck-card" key={t.id}><div className="truck-card-top"><span className="truck-icon">▰</span><span className={"status "+t.status}>{t.status==="on_route"?"En ruta":t.status==="maintenance"?"Mantención":t.status==="available"?"Disponible":"Inactivo"}</span></div><h3>{t.label}</h3><p>{t.plate||t.code}</p><div className="truck-stats"><div><b>{t.operational?"Sí":"No"}</b><small>Operativo</small></div><div><b>{t.status==="on_route"?"Ruta":"—"}</b><small>Estado</small></div><div><b>{t.code}</b><small>Código</small></div></div></article>)}</div>
-      </section>}
+      {tab==="flota"&&<div className="stack-column">
+        <section className="panel"><div className="panel-heading"><div><h3>Flota e inventario por camión</h3><p>Existencias actuales según movimientos registrados; cargar no inicia una ruta.</p></div><button className="secondary-button" onClick={()=>{setLoading(true);loadData().catch(e=>{setError(e.message||"No se pudieron actualizar los camiones.");setLoading(false);});}}>Actualizar</button></div>
+          <div className="truck-grid">{trucks.map(t=>{
+            const productsHere=truckStock.filter(row=>row.location_code===t.code&&Number(row.quantity)!==0);
+            const containersHere=truckContainerStock.filter(row=>row.location_code===t.code&&Number(row.quantity)!==0);
+            return <article className="truck-card" key={t.id}><div className="truck-card-top"><span className="truck-icon">▰</span><span className={"status "+t.status}>{t.status==="on_route"?"En ruta":t.status==="maintenance"?"Mantención":t.status==="available"?"Disponible":"Inactivo"}</span></div><h3>{t.label}</h3><p>{t.plate||t.code}</p><div className="truck-stats"><div><b>{t.operational?"Sí":"No"}</b><small>Operativo</small></div><div><b>{t.status==="on_route"?"Ruta":"—"}</b><small>Estado</small></div><div><b>{t.code}</b><small>Código</small></div></div>
+              <div className="truck-inventory"><b>Productos en el camión</b>{productsHere.length?productsHere.map((row:Row)=><div key={row.product_id}><span>{row.product_name}</span><strong>{row.quantity}</strong></div>):<small>Sin productos registrados.</small>}
+                <b>Envases por estado</b>{containersHere.length?containersHere.map((row:Row,i:number)=><div key={row.container_code+row.container_state+i}><span>{row.container_name} · {row.container_state==="full"?"Llenos":row.container_state==="empty"?"Vacíos":"Dañados"}</span><strong>{row.quantity}</strong></div>):<small>Sin envases registrados.</small>}
+              </div>
+            </article>;
+          })}</div>
+        </section>
+        <section className="panel"><div className="panel-heading"><div><h3>Movimientos recientes de camiones</h3><p>Historial de cargas y devoluciones registradas</p></div></div>
+          <div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Movimiento</th><th>Observación</th></tr></thead><tbody>
+            {[...truckLoads.map(row=>({...row,movementAt:row.loaded_at,movementLabel:"Carga"})),...truckReturns.map(row=>({...row,movementAt:row.returned_at,movementLabel:"Devolución"}))].sort((a,b)=>new Date(b.movementAt).getTime()-new Date(a.movementAt).getTime()).slice(0,20).map(row=><tr key={row.movementLabel+row.id}><td>{dateTime(row.movementAt)}</td><td>{trucks.find(t=>t.id===row.truck_id)?.label||"Camión"}</td><td><b>{row.movementLabel}</b></td><td>{row.notes||"—"}</td></tr>)}
+          </tbody></table></div>
+          {!truckLoads.length&&!truckReturns.length&&<div className="empty-state">Todavía no hay cargas ni devoluciones registradas.</div>}
+        </section>
+      </div>}
       {tab==="inventario"&&<div className="stack-column">
         {isAdmin&&<div className="content-grid">
           <section className="panel"><div className="panel-heading"><div><h3>Inventario inicial</h3><p>Solo se registra una vez por producto y tipo de envase</p></div></div>
@@ -401,15 +428,15 @@ export default function Home() {
             </form>
           </section>
         </div>}
-        {isAdmin&&<section className="panel"><div className="panel-heading"><div><h3>Recibir camión en planta</h3><p>Registra productos sobrantes y botellones llenos, vacíos o dañados</p></div></div>
+        {isAdmin&&<section className="panel"><div className="panel-heading"><div><h3>Registrar devolución o descarga parcial</h3><p>Solo se trasladan a planta las cantidades que realmente se descargan. Lo demás permanece en el camión.</p></div></div>
           <form className="form-stack" onSubmit={receiveReturn}>
-            <label>Camión<select required value={returnForm.truck_id} onChange={e=>setReturnForm({...returnForm,truck_id:e.target.value})}><option value="">Seleccionar camión</option>{trucks.filter(t=>t.status==="on_route").map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+            <label>Camión<select required value={returnForm.truck_id} onChange={e=>setReturnForm({...returnForm,truck_id:e.target.value})}><option value="">Seleccionar camión</option>{trucks.filter(t=>t.operational).map(t=><option key={t.id} value={t.id}>{t.label} · {t.code}</option>)}</select></label>
             <ProductCart title="Productos sobrantes que regresan a planta" products={products} items={returnProductItems} onChange={setReturnProductItems} quantityLabel="Unidades"/>
             <label>Tipo de botellón<select value={returnForm.container_type_id} onChange={e=>setReturnForm({...returnForm,container_type_id:e.target.value})}><option value="">Sin envases</option>{containerTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
             <label>Llenos sobrantes<input type="number" min="0" value={returnForm.full} onChange={e=>setReturnForm({...returnForm,full:e.target.value})}/></label>
             <label>Vacíos recogidos que regresan<input type="number" min="0" value={returnForm.empty} onChange={e=>setReturnForm({...returnForm,empty:e.target.value})}/></label>
             <label>Dañados que regresan<input type="number" min="0" value={returnForm.damaged} onChange={e=>setReturnForm({...returnForm,damaged:e.target.value})}/></label>
-            <button className="primary-button" disabled={busy||!returnForm.truck_id}>Registrar devolución y cerrar recorrido</button>
+            <button className="primary-button" disabled={busy||!returnForm.truck_id}>Registrar cantidades descargadas en planta</button>
           </form>
         </section>}
         <section className="panel"><div className="panel-heading"><div><h3>Catálogo de productos</h3><p>{products.length} productos activos configurados · existencias calculadas por movimientos</p></div></div>
