@@ -10,7 +10,7 @@ type SaleLine = { product_id: string; quantity: string; unit_price: string };
 const supabase = createClient();
 const money = formatCLP;
 
-export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; onSaved: () => Promise<void> }) {
+export default function QuickRouteSale({ routeId, truckCode, onSaved }: { routeId: string; truckCode: string; onSaved: () => Promise<void> }) {
   const [products,setProducts]=useState<Row[]>([]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
@@ -18,7 +18,6 @@ export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; 
   const [notice,setNotice]=useState("");
   const [customerName,setCustomerName]=useState("");
   const [address,setAddress]=useState("");
-  const [raw,setRaw]=useState("");
   const [lines,setLines]=useState<SaleLine[]>([{product_id:"",quantity:"1",unit_price:""}]);
   const [loaned,setLoaned]=useState("0");
   const [returned,setReturned]=useState("0");
@@ -27,43 +26,10 @@ export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; 
   const [reference,setReference]=useState("");
   const [notes,setNotes]=useState("");
 
-  useEffect(()=>{let active=true;(async()=>{const {data,error:e}=await supabase.from("al_products").select("id,sku,name,unit").eq("active",true).order("name");if(e)throw e;if(active)setProducts(data||[]);})().catch(e=>{if(active)setError(e.message||"No se pudo cargar el catálogo");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
+  useEffect(()=>{let active=true;(async()=>{const {data,error:e}=await supabase.from("al_stock_balances").select("product_id,sku,product_name,quantity").eq("location_code",truckCode).gt("quantity",0).order("product_name");if(e)throw e;if(active)setProducts(data||[]);})().catch(e=>{if(active)setError(e.message||"No se pudo cargar el inventario del camión");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[truckCode]);
   const total=useMemo(()=>lines.reduce((s,l)=>s+Math.max(0,Number(l.quantity)||0)*Math.max(0,Number(l.unit_price)||0),0),[lines]);
   const due=Math.max(0,total-Math.max(0,Number(paymentAmount)||0));
   function setLine(index:number,patch:Partial<SaleLine>){setLines(current=>current.map((line,i)=>i===index?{...line,...patch}:line));}
-  function parseMessage(){
-    setError("");setNotice("");
-    const source=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-    if(!source.length){setError("Pega primero el mensaje de la venta.");return;}
-    const bySku=new Map(products.map(p=>[p.sku,p]));
-    const found:SaleLine[]=[];
-    const productRegex=/(\d+)\s*(lts?|rec(?:arga)?|bid(?:ones?)?)\s*(20|10|5)\s*(?:l|lt|lts)?\s*x\s*\$?\s*([\d.]+)/ig;
-    for(const line of source){
-      let match:RegExpExecArray|null;
-      while((match=productRegex.exec(line))!==null){
-        const qty=Number(match[1]),kind=match[2].toLowerCase(),size=match[3],price=Number(match[4].replace(/\./g,""));
-        const sku=kind.startsWith("bid")?"ENV-"+size: size==="20"?"AG-REC-20":size==="10"?( /desechable|descartable/i.test(line)?"AG-DES-10":"AG-REC-10"):"AG-DES-05";
-        const product=bySku.get(sku);
-        if(product&&qty>0&&price>=0)found.push({product_id:product.id,quantity:String(qty),unit_price:String(price)});
-      }
-    }
-    if(!found.length){setError("No detecté productos. Usa formatos como: 11 Lts 20 x1000 o 2 bid 20lt x2500.");return;}
-    if(!customerName.trim())setCustomerName(source[0]);
-    if(!address.trim()){
-      const candidate=source.slice(1).find(line=>!/(\d+)\s*(?:lts?|rec(?:arga)?|bid(?:ones?)?)\s*(20|10|5)\s*(?:l|lt|lts)?\s*x\s*\$?\s*([\d.]+)/i.test(line)&&!/\b(efectivo|transferencia|pago|prestado|emprestado|regreso|regres[oó])\b/i.test(line));
-      if(candidate&&!/^(\d+)\s*(lts?|rec|bid)/i.test(candidate))setAddress(candidate);
-    }
-    setLines(found);
-    const loanMatch=raw.match(/(?:entreg[oó]|prest[oó])\s+(\d+)\s+bid(?:ones?)?\s+(?:emprestados?|prestados?)/i);
-    const returnMatch=raw.match(/(?:regres[oó]|devolvi[oó])\s+(\d+)\s+bid(?:ones?)?\s+prestados?/i);
-    if(loanMatch)setLoaned(loanMatch[1]);
-    if(returnMatch)setReturned(returnMatch[1]);
-    const method=/transferencia/i.test(raw)?"bank_transfer":/efectivo/i.test(raw)?"cash":null;
-    const amountMatch=raw.match(/([\d.]+)\s*(?:pago\s*)?(?:en\s*)?(efectivo|transferencia)/i);
-    const calculated=found.reduce((s,l)=>s+Number(l.quantity)*Number(l.unit_price),0);
-    if(method){setPaymentMethod(method);setPaymentAmount(amountMatch?String(Number(amountMatch[1].replace(/\./g,""))):String(calculated));}
-    setNotice("Mensaje interpretado. Revisa cliente, dirección, cantidades, precios y pago antes de guardar. En líneas de 10 L, confirma si corresponde recarga o desechable.");
-  }
   async function submit(event:FormEvent){
     event.preventDefault();setBusy(true);setError("");setNotice("");
     try{
@@ -83,7 +49,7 @@ export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; 
       });
       if(e)throw e;
       setNotice(data?.payment_status==="pending_confirmation"?"Venta guardada. La transferencia quedó pendiente de confirmación administrativa.":data?.payment_status==="credit"?"Venta guardada como crédito pendiente.":"Venta guardada y cobro en efectivo registrado.");
-      setCustomerName("");setAddress("");setRaw("");setLines([{product_id:"",quantity:"1",unit_price:""}]);setLoaned("0");setReturned("0");setPaymentAmount("");setReference("");setNotes("");
+      setCustomerName("");setAddress("");setLines([{product_id:"",quantity:"1",unit_price:""}]);setLoaned("0");setReturned("0");setPaymentAmount("");setReference("");setNotes("");
       await onSaved();
     }catch(e:any){setError(e.message||"No se pudo guardar la venta.");}
     finally{setBusy(false);}
@@ -91,16 +57,15 @@ export default function QuickRouteSale({ routeId, onSaved }: { routeId: string; 
   return <section className="driver-panel quick-sale-panel" id="quick-route-sale">
     <div className="driver-section-head"><div><h2>＋ Venta rápida en ruta</h2><p>Registra una venta de minimarket o cliente sin crear un pedido</p></div><span className="driver-route-active">Sin pedido previo</span></div>
     {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
-    {loading?<p className="driver-hint">Cargando productos…</p>:<form className="driver-form" onSubmit={submit}>
-      <label className="driver-label">Pegar mensaje de la venta<textarea rows={5} value={raw} onChange={e=>setRaw(e.target.value)} placeholder={"MiniM Calipso\n11 Lts 20 x1000\n4 Lts10 x1500\nEntregó 5 bidones emprestado\n17000 pago efectivo"}/></label>
-      <button type="button" className="secondary-button" onClick={parseMessage}>Interpretar mensaje</button>
+    {loading?<p className="driver-hint">Cargando inventario del camión…</p>:products.length===0?<p className="driver-hint">Este camión no tiene productos disponibles cargados. Solicita a administración registrar la carga antes de vender.</p>:<form className="driver-form" onSubmit={submit}>
+      <p className="driver-hint">Selecciona únicamente productos que estén cargados actualmente en {truckCode}. El stock disponible se muestra junto a cada producto y se valida nuevamente al guardar.</p>
       <div className="quick-sale-two">
         <label className="driver-label">Nombre del minimarket / cliente<input required value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="MiniM Calipso"/></label>
         <label className="driver-label">Dirección<input required value={address} onChange={e=>setAddress(e.target.value)} placeholder="Calle y número, comuna"/></label>
       </div>
       <h3>Productos y precios</h3>
       {lines.map((line,index)=><div className="quick-sale-line" key={index}>
-        <label className="driver-label">Producto<select required value={line.product_id} onChange={e=>setLine(index,{product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="driver-label">Producto<select required value={line.product_id} onChange={e=>setLine(index,{product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.product_id} value={p.product_id}>{p.product_name} · Disponible: {p.quantity}</option>)}</select></label>
         <label className="driver-label">Cantidad<input required type="number" min="1" step="1" value={line.quantity} onChange={e=>setLine(index,{quantity:e.target.value})}/></label>
         <label className="driver-label">Precio unitario<input required type="number" min="0" step="1" value={line.unit_price} onChange={e=>setLine(index,{unit_price:e.target.value})} placeholder="CLP"/></label>
         <button type="button" className="cart-remove" onClick={()=>setLines(current=>current.filter((_,i)=>i!==index))}>Quitar</button>
