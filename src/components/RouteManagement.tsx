@@ -48,7 +48,7 @@ export default function RouteManagement() {
       supabase.from("al_trucks").select("id,label,code,status,operational").order("code"),
       supabase.from("al_route_orders").select("route_id,order_id,stop_order").order("stop_order"),
       supabase.from("al_routes").select("id,route_date,status,truck_id,driver_id,helper_id,notes,started_at,closed_at,created_at").order("created_at",{ascending:false}).limit(50),
-      supabase.from("al_truck_closings").select("id,route_id,truck_id,closing_date,expected_cash,declared_cash,cash_difference,status,notes,prepared_by,created_at").order("created_at",{ascending:false}).limit(30),
+      supabase.from("al_route_closings").select("id,route_id,truck_id,closing_date,expected_cash,declared_cash,cash_difference,status,notes,prepared_by,created_at").order("created_at",{ascending:false}).limit(30),
       supabase.from("al_deliveries").select("order_id").limit(2000)
     ]);
     for(const result of [sr,orr,cr,tr,ror,rr,clr,dr]) if(result.error) throw result.error;
@@ -171,8 +171,8 @@ export default function RouteManagement() {
     </section>
 
     <section className="panel">
-      <div className="panel-heading"><div><h3>Cuadres de caja enviados</h3><p>Revisa el efectivo declarado por los conductores y las diferencias detectadas</p></div></div>
-      {closings.length?<div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Esperado</th><th>Declarado</th><th>Diferencia</th><th>Estado</th></tr></thead><tbody>{closings.map(c=><tr key={c.id}><td>{formatChileDate(c.closing_date)}</td><td>{trucks.find(t=>t.id===c.truck_id)?.label||"Camión"}</td><td>{formatCLP(Number(c.expected_cash||0))}</td><td>{formatCLP(Number(c.declared_cash||0))}</td><td><b className={Number(c.cash_difference)===0?"clear":"debt"}>{formatCLP(Number(c.cash_difference||0))}</b></td><td><span className={"status "+c.status}>{c.status==="submitted"?"Por revisar":c.status}</span></td></tr>)}</tbody></table></div>:<div className="empty-state">Todavía no se han recibido cierres de caja.</div>}
+      <div className="panel-heading"><div><h3>Cierres de ruta enviados</h3><p>Revisa el efectivo declarado en cada recorrido y las diferencias detectadas</p></div></div>
+      {closings.length?<div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Ruta</th><th>Esperado</th><th>Declarado</th><th>Diferencia</th><th>Estado</th></tr></thead><tbody>{closings.map(c=><tr key={c.id}><td>{formatChileDate(c.closing_date)}</td><td>{trucks.find(t=>t.id===c.truck_id)?.label||"Camión"}</td><td>{String(c.route_id||"").slice(0,8).toUpperCase()}</td><td>{formatCLP(Number(c.expected_cash||0))}</td><td>{formatCLP(Number(c.declared_cash||0))}</td><td><b className={Number(c.cash_difference)===0?"clear":"debt"}>{formatCLP(Number(c.cash_difference||0))}</b></td><td><span className={"status "+c.status}>{c.status==="submitted"?"Por revisar":c.status}</span></td></tr>)}</tbody></table></div>:<div className="empty-state">Todavía no se han recibido cierres de caja.</div>}
     </section>
 
     <section className="panel">
