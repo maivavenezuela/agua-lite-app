@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatCLP } from "@/lib/region";
 
@@ -10,9 +10,12 @@ type SaleLine = { product_id: string; quantity: string; unit_price: string };
 const supabase = createClient();
 const money = formatCLP;
 
-export default function QuickRouteSale({ routeId, truckCode, onSaved }: { routeId: string; truckCode: string; onSaved: () => Promise<void> }) {
-  const [products,setProducts]=useState<Row[]>([]);
-  const [loading,setLoading]=useState(true);
+export default function QuickRouteSale({ routeId, truckCode, truckStock, onSaved }: { routeId: string; truckCode: string; truckStock: Row[]; onSaved: () => Promise<void> }) {
+  // DriverWorkspace receives this stock from al_driver_workspace(), a SECURITY DEFINER RPC.
+  // Do not query al_stock_balances directly here: drivers/helpers may not have table SELECT access.
+  const products = useMemo(() => (truckStock || [])
+    .filter((item) => Number(item.quantity) > 0)
+    .map((item) => ({ ...item, product_name: item.name })), [truckStock]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -26,7 +29,6 @@ export default function QuickRouteSale({ routeId, truckCode, onSaved }: { routeI
   const [reference,setReference]=useState("");
   const [notes,setNotes]=useState("");
 
-  useEffect(()=>{let active=true;(async()=>{const {data,error:e}=await supabase.from("al_stock_balances").select("product_id,sku,product_name,quantity").eq("location_code",truckCode).gt("quantity",0).order("product_name");if(e)throw e;if(active)setProducts(data||[]);})().catch(e=>{if(active)setError(e.message||"No se pudo cargar el inventario del camión");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[truckCode]);
   const total=useMemo(()=>lines.reduce((s,l)=>s+Math.max(0,Number(l.quantity)||0)*Math.max(0,Number(l.unit_price)||0),0),[lines]);
   const due=Math.max(0,total-Math.max(0,Number(paymentAmount)||0));
   function setLine(index:number,patch:Partial<SaleLine>){setLines(current=>current.map((line,i)=>i===index?{...line,...patch}:line));}
@@ -57,7 +59,7 @@ export default function QuickRouteSale({ routeId, truckCode, onSaved }: { routeI
   return <section className="driver-panel quick-sale-panel" id="quick-route-sale">
     <div className="driver-section-head"><div><h2>＋ Venta rápida en ruta</h2><p>Registra una venta de minimarket o cliente sin crear un pedido</p></div><span className="driver-route-active">Sin pedido previo</span></div>
     {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
-    {loading?<p className="driver-hint">Cargando inventario del camión…</p>:products.length===0?<p className="driver-hint">Este camión no tiene productos disponibles cargados. Solicita a administración registrar la carga antes de vender.</p>:<form className="driver-form" onSubmit={submit}>
+    {products.length===0?<p className="driver-hint">Este camión no tiene productos disponibles cargados. Solicita a administración registrar la carga antes de vender.</p>:<form className="driver-form" onSubmit={submit}>
       <p className="driver-hint">Selecciona únicamente productos que estén cargados actualmente en {truckCode}. El stock disponible se muestra junto a cada producto y se valida nuevamente al guardar.</p>
       <div className="quick-sale-two">
         <label className="driver-label">Nombre del minimarket / cliente<input required value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="MiniM Calipso"/></label>
