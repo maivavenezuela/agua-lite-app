@@ -401,7 +401,7 @@ export default function Home() {
         </section>
         <section className="panel"><div className="panel-heading"><div><h3>Movimientos recientes de camiones</h3><p>Historial de cargas y devoluciones registradas</p></div></div>
           <div className="table-wrap"><table><thead><tr><th>Fecha</th><th>Camión</th><th>Movimiento</th><th>Observación</th></tr></thead><tbody>
-            {[...truckLoads.map(row=>({...row,movementAt:row.loaded_at,movementLabel:"Carga"})),...truckReturns.map(row=>({...row,movementAt:row.returned_at,movementLabel:"Devolución"}))].sort((a,b)=>new Date(b.movementAt).getTime()-new Date(a.movementAt).getTime()).slice(0,20).map(row=><tr key={row.movementLabel+row.movementAt+row.truck_id}><td>{dateTime(row.movementAt)}</td><td>{trucks.find(t=>t.id===row.truck_id)?.label||"Camión"}</td><td><b>{row.movementLabel}</b></td><td>{row.notes||"—"}</td></tr>)}
+            {[...truckLoads.map(row=>({...row,movementAt:row.loaded_at,movementLabel:"Carga"})),...truckReturns.map(row=>({...row,movementAt:row.returned_at,movementLabel:"Devolución"}))].sort((a,b)=>new Date(b.movementAt).getTime()-new Date(a.movementAt).getTime()).slice(0,20).map((row,index)=><tr key={row.movementLabel+row.movementAt+index}><td>{dateTime(row.movementAt)}</td><td>{trucks.find(t=>t.id===row.truck_id)?.label||"Camión"}</td><td><b>{row.movementLabel}</b></td><td>{row.notes||"—"}</td></tr>)}
           </tbody></table></div>
           {!truckLoads.length&&!truckReturns.length&&<div className="empty-state">Todavía no hay cargas ni devoluciones registradas.</div>}
         </section>
