@@ -187,8 +187,8 @@ begin
       product_id,to_location_id,quantity,movement_type,reference_type,reference_id,
       created_by,reason,notes
     ) values (
-      v_item.product_id,v_location_id,v_item.quantity,'sale_correction_reversal',
-      'route_sale_correction',v_correction_id,v_uid,btrim(p_reason),
+      v_item.product_id,v_location_id,v_item.quantity,'reversal',
+      'route_sale_correction',v_correction_id,v_uid,'adjustment',
       'Reversión contable de inventario por corrección de venta'
     );
   end loop;
@@ -206,8 +206,8 @@ begin
       product_id,from_location_id,quantity,movement_type,reference_type,reference_id,
       created_by,reason,notes
     ) values (
-      v_product.id,v_location_id,v_item.quantity,'sale_correction',
-      'route_sale_correction',v_correction_id,v_uid,btrim(p_reason),
+      v_product.id,v_location_id,v_item.quantity,'sale',
+      'route_sale_correction',v_correction_id,v_uid,'adjustment',
       'Nueva salida de inventario por corrección de venta'
     );
   end loop;
