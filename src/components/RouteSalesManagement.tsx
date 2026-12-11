@@ -6,11 +6,13 @@ import { createClient } from "@/lib/supabase/client";
 import { formatCLP,formatChileDate,formatChileDateTime } from "@/lib/region";
 
 type Row=Record<string,any>;
+type EditLine={product_id:string;quantity:string;unit_price:string};
 const supabase=createClient();
 const money=formatCLP;
 
 export default function RouteSalesManagement(){
  const [sales,setSales]=useState<Row[]>([]);
+ const [products,setProducts]=useState<Row[]>([]);
  const [loading,setLoading]=useState(true);
  const [busyId,setBusyId]=useState("");
  const [error,setError]=useState("");
@@ -18,10 +20,20 @@ export default function RouteSalesManagement(){
  const [search,setSearch]=useState("");
  const [status,setStatus]=useState("all");
  const [routeFilter,setRouteFilter]=useState("all");
+ const [editSale,setEditSale]=useState<Row|null>(null);
+ const [editLines,setEditLines]=useState<EditLine[]>([]);
+ const [editAddress,setEditAddress]=useState("");
+ const [editNotes,setEditNotes]=useState("");
+ const [editReason,setEditReason]=useState("");
  const load=useCallback(async()=>{
-  const {data,error:e}=await supabase.rpc("al_admin_route_sales");
-  if(e)throw e;
-  setSales(Array.isArray(data)?data:[]);
+  const [sr,pr]=await Promise.all([
+   supabase.rpc("al_admin_route_sales"),
+   supabase.from("al_products").select("id,name,sku").eq("active",true).order("name")
+  ]);
+  if(sr.error)throw sr.error;
+  if(pr.error)throw pr.error;
+  setSales(Array.isArray(sr.data)?sr.data:[]);
+  setProducts(pr.data||[]);
   setLoading(false);
  },[]);
  useEffect(()=>{load().catch(e=>{setError(e.message||"No se pudo cargar el historial de ventas.");setLoading(false);});},[load]);
@@ -37,6 +49,38 @@ export default function RouteSalesManagement(){
   const pending=(s.payments||[]).filter((p:Row)=>p.status==="pending").reduce((n:number,p:Row)=>n+Number(p.amount||0),0);
   a.sales+=Number(s.total||0);a.confirmed+=confirmed;a.pending+=pending;a.credit+=Math.max(0,Number(s.total||0)-confirmed-pending);return a;
  },{sales:0,confirmed:0,pending:0,credit:0}),[sales]);
+ function startEdit(s:Row){
+  setError("");setNotice("");setEditSale(s);
+  setEditLines((s.items||[]).map((item:Row)=>({product_id:item.product_id,quantity:String(item.quantity),unit_price:String(item.unit_price)})));
+  setEditAddress(s.address||"");setEditNotes(s.notes||"");setEditReason("");
+ }
+ function patchLine(index:number,patch:Partial<EditLine>){
+  setEditLines(current=>current.map((line,i)=>i===index?{...line,...patch}:line));
+ }
+ const editTotal=editLines.reduce((sum,line)=>sum+(Number(line.quantity)||0)*(Number(line.unit_price)||0),0);
+ async function saveCorrection(){
+  if(!editSale)return;
+  setError("");setNotice("");
+  const valid=editLines.filter(line=>line.product_id&&Number(line.quantity)>0&&Number(line.unit_price)>=0);
+  if(!valid.length){setError("Agrega al menos un producto válido.");return;}
+  if(new Set(valid.map(line=>line.product_id)).size!==valid.length){setError("No repitas productos; combina sus cantidades.");return;}
+  if(editReason.trim().length<5){setError("Indica el motivo de la corrección (mínimo 5 caracteres).");return;}
+  const paymentTotal=(editSale.payments||[]).filter((p:Row)=>["confirmed","pending"].includes(p.status)).reduce((sum:number,p:Row)=>sum+Number(p.amount||0),0);
+  if(editTotal<paymentTotal){setError("El total corregido no puede ser menor que los pagos registrados o transferencias pendientes. Los pagos se conservan.");return;}
+  if(!window.confirm("¿Guardar la corrección? Se conservará la venta original en la auditoría. Los pagos, referencias, bidones y cierres no se modificarán."))return;
+  setBusyId(editSale.id);
+  try{
+   const {error:e}=await supabase.rpc("al_admin_correct_route_sale",{
+    p_sale_id:editSale.id,
+    p_items:valid.map(line=>({product_id:line.product_id,quantity:Number(line.quantity),unit_price:Number(line.unit_price)})),
+    p_address:editAddress.trim()||null,p_notes:editNotes.trim()||null,p_reason:editReason.trim()
+   });
+   if(e)throw e;
+   setNotice("Venta corregida. Inventario y saldo del cliente ajustados; pagos, bidones y cierres anteriores quedaron intactos.");
+   setEditSale(null);await load();
+  }catch(e:any){setError(e.message||"No se pudo corregir la venta.");}
+  finally{setBusyId("");}
+ }
  async function confirm(id:string){
   setBusyId(id);setError("");setNotice("");
   try{
@@ -79,6 +123,37 @@ export default function RouteSalesManagement(){
        {p.status==="pending"?<button className="primary-button" disabled={busyId===p.id} onClick={()=>confirm(p.id)}>{busyId===p.id?"Confirmando…":"Confirmar transferencia"}</button>:<span className="pricing-state active">Confirmado</span>}
       </div>)}</div>}
       {s.notes&&<p className="route-sale-notes">Nota: {s.notes}</p>}
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}}>
+       <button type="button" className="secondary-button" disabled={!!busyId} onClick={()=>startEdit(s)}>Editar venta</button>
+       {!!(s.corrections||[]).length&&<span className="tiny-note">{s.corrections.length} corrección(es) auditada(s)</span>}
+      </div>
+      {editSale?.id===s.id&&<div style={{marginTop:16,padding:16,border:"1px solid #cbd5e1",borderRadius:12,background:"#f8fafc"}}>
+       <h4 style={{margin:"0 0 6px"}}>Corregir venta · {s.customer_name}</h4>
+       <p className="tiny-note">Puedes corregir productos, cantidades, precios, dirección y nota. El cliente, los pagos y los bidones quedan vinculados sin cambios. Si hay pagos, el nuevo total no puede quedar por debajo de ellos.</p>
+       <label style={{display:"grid",gap:6,marginTop:12,fontSize:12,fontWeight:700}}>Dirección<input value={editAddress} onChange={e=>setEditAddress(e.target.value)}/></label>
+       <div style={{display:"grid",gap:10,marginTop:12}}>
+        {editLines.map((line,index)=><div key={index} style={{display:"grid",gridTemplateColumns:"minmax(150px,2fr) minmax(70px,.7fr) minmax(100px,1fr) auto",gap:8,alignItems:"end"}}>
+         <label style={{display:"grid",gap:5,fontSize:11}}>Producto<select value={line.product_id} onChange={e=>patchLine(index,{product_id:e.target.value})}><option value="">Seleccionar</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}</select></label>
+         <label style={{display:"grid",gap:5,fontSize:11}}>Cantidad<input type="number" min="1" step="1" value={line.quantity} onChange={e=>patchLine(index,{quantity:e.target.value})}/></label>
+         <label style={{display:"grid",gap:5,fontSize:11}}>Precio unitario<input type="number" min="0" step="1" value={line.unit_price} onChange={e=>patchLine(index,{unit_price:e.target.value})}/></label>
+         <button type="button" className="secondary-button" disabled={editLines.length===1} onClick={()=>setEditLines(current=>current.filter((_,i)=>i!==index))}>Quitar</button>
+        </div>)}
+        <button type="button" className="secondary-button" style={{justifySelf:"start"}} onClick={()=>setEditLines(current=>[...current,{product_id:"",quantity:"1",unit_price:"0"}])}>Agregar producto</button>
+       </div>
+       <label style={{display:"grid",gap:6,marginTop:12,fontSize:12,fontWeight:700}}>Nota<input value={editNotes} onChange={e=>setEditNotes(e.target.value)}/></label>
+       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:12,fontWeight:800}}>Total corregido <strong>{money(editTotal)}</strong></div>
+       <label style={{display:"grid",gap:6,marginTop:12,fontSize:12,fontWeight:700}}>Motivo obligatorio<textarea rows={2} value={editReason} onChange={e=>setEditReason(e.target.value)} placeholder="Ej.: se registró una cantidad incorrecta…"/></label>
+       <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:14}}>
+        <button type="button" className="primary-button" disabled={!!busyId||editReason.trim().length<5} onClick={saveCorrection}>{busyId===s.id?"Guardando…":"Guardar corrección"}</button>
+        <button type="button" className="secondary-button" disabled={!!busyId} onClick={()=>setEditSale(null)}>Cancelar</button>
+       </div>
+      </div>}
+      {!!(s.corrections||[]).length&&<details style={{marginTop:12}}><summary style={{cursor:"pointer",fontSize:12,fontWeight:700}}>Ver historial de correcciones</summary>
+       {(s.corrections||[]).map((c:Row)=><div key={c.id} style={{borderTop:"1px solid #e2e8f0",padding:"10px 0",fontSize:12}}>
+        <b>{formatChileDateTime(c.created_at)} · {c.corrected_by||"Administración"}</b><p style={{margin:"4px 0"}}>Motivo: {c.reason}</p>
+        <small>Total anterior: {money(Number(c.before_data?.total||0))} · Total corregido: {money(Number(c.after_data?.total||0))}</small>
+       </div>)}
+      </details>}
      </article>;
     })}
    </div>}
