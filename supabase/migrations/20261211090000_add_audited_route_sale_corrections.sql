@@ -48,8 +48,10 @@ begin
   if v_uid is null or not private.al_has_role(array['admin']) then
     raise exception 'Solo Administración puede corregir ventas de ruta';
   end if;
-  if p_sale_id is null or p_items is null or jsonb_typeof(p_items) is distinct from 'array'
-     or jsonb_array_length(p_items) = 0 then
+  if p_sale_id is null or p_items is null or jsonb_typeof(p_items) is distinct from 'array' then
+    raise exception 'Debes indicar una venta y una lista válida de productos';
+  end if;
+  if jsonb_array_length(p_items) = 0 then
     raise exception 'Debes conservar al menos un producto en la venta';
   end if;
   if length(btrim(coalesce(p_reason,''))) < 5 or length(btrim(p_reason)) > 500 then
