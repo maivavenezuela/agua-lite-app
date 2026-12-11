@@ -42,12 +42,13 @@ declare
   v_item record;
   v_product public.al_products;
   v_old_quantity integer;
+  v_new_quantity integer;
   v_available bigint;
 begin
   if v_uid is null or not private.al_has_role(array['admin']) then
     raise exception 'Solo Administración puede corregir ventas de ruta';
   end if;
-  if p_sale_id is null or jsonb_typeof(p_items) <> 'array'
+  if p_sale_id is null or p_items is null or jsonb_typeof(p_items) is distinct from 'array'
      or jsonb_array_length(p_items) = 0 then
     raise exception 'Debes conservar al menos un producto en la venta';
   end if;
@@ -143,13 +144,13 @@ begin
     from public.al_stock_balances b
     where b.product_id = v_item.product_id and b.location_id = v_location_id;
     if not found then v_available := 0; end if;
-    select coalesce(sum(x.quantity),0)::integer into v_item.quantity
+    select coalesce(sum(x.quantity),0)::integer into v_new_quantity
     from jsonb_to_recordset(p_items) as x(product_id uuid, quantity integer, unit_price numeric)
     where x.product_id = v_item.product_id;
-    if coalesce(v_available,0) + coalesce(v_old_quantity,0) < coalesce(v_item.quantity,0) then
+    if coalesce(v_available,0) + coalesce(v_old_quantity,0) < coalesce(v_new_quantity,0) then
       select * into v_product from public.al_products where id = v_item.product_id;
       raise exception 'Stock insuficiente en el camión para corregir %: disponible después de revertir la venta anterior %, solicitado %',
-        v_product.name, coalesce(v_available,0) + coalesce(v_old_quantity,0), coalesce(v_item.quantity,0);
+        v_product.name, coalesce(v_available,0) + coalesce(v_old_quantity,0), coalesce(v_new_quantity,0);
     end if;
   end loop;
 
