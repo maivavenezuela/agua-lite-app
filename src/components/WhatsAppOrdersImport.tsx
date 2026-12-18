@@ -21,8 +21,8 @@ function dateKey(v:string){
 }
 const ignored=new Set(["minim","minimarket","mayorista","cliente","domicilio","local","tienda","paisas"]);
 function findCandidates(row:ImportRow,sales:Sale[]){
- const text=norm(row.message+" "+row.firstLine);\n const header=norm(row.message.split(/\\r?
-/).slice(0,2).join(" "));
+ const text=norm(row.message+" "+row.firstLine);
+ const header=norm(row.message.split(/\r?\n/).slice(0,2).join(" "));
  if(!row.dateKey)return [];
  return sales.filter(s=>{
   if(s.route_date!==row.dateKey)return false;
@@ -30,10 +30,11 @@ function findCandidates(row:ImportRow,sales:Sale[]){
   const address=norm(s.address||"");
   const exactCustomer=customer.length>=5&&!ignored.has(customer)&&text.includes(customer);
   const addressTokens=address.split(" ").filter(t=>t.length>=4&&!/^\d+$/.test(t));
-  const sharedAddress=addressTokens.some(token=>text.split(" ").includes(token));
+  const sharedAddress=addressTokens.some(token=>header.split(" ").includes(token));
   const saleNumbers=address.split(" ").filter(t=>/^\d+[a-z]?$/.test(t));
-  const headerNumbers=header.split(" ").filter(t=>/^\\d+[a-z]?$/.test(t));\n  const numberMatch=saleNumbers.length===0||headerNumbers.length===0||saleNumbers.some(n=>headerNumbers.includes(n));
-  return exactCustomer|| (sharedAddress&&numberMatch);
+  const headerNumbers=header.split(" ").filter(t=>/^\d+[a-z]?$/.test(t));
+  const numberMatch=saleNumbers.length===0||headerNumbers.length===0||saleNumbers.some(n=>headerNumbers.includes(n));
+  return exactCustomer||(sharedAddress&&numberMatch);
  });
 }
 export default function WhatsAppOrdersImport({sales=[]}:{sales?:Sale[]}){
