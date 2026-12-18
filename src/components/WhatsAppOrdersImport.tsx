@@ -66,7 +66,7 @@ function findCandidates(row: ImportRow, sales: Sale[]) {
 function blankItem(): ItemDraft { return { product_id: "", quantity: "1", unit_price: "" }; }
 
 // Los tamaños 20/10/5 L tienen una equivalencia operativa fija acordada:
- // 20 L = recarga; 10 L y 5 L = desechables. No se infieren envases.
+// 20 L = recarga; 10 L y 5 L = desechables. No se infieren envases.
 const ICE_ALIASES: Record<string, string[]> = {
   "HI-GOU-01": ["hielo gourmet", "hielo premium", "gourmet 1 kg", "gourmet 1kg"],
   "HI-TRA-01": ["hielo tradicional 1 kg", "hielo tradicional 1kg", "hielo tradicional"],
@@ -75,11 +75,11 @@ const ICE_ALIASES: Record<string, string[]> = {
 function detectProducts(message: string, products: Product[]): ItemDraft[] {
   const catalog = new Map(products.map(product => [product.sku.toUpperCase(), product]));
   const totals = new Map<string, number>();
-  const lines = message.split(/\\r?\\n/).map(norm).filter(Boolean);
+  const lines = message.split(/\r?\n/).map(norm).filter(Boolean);
 
   for (const line of lines) {
     // Formato compacto: 3x20lts, 2x10L, 4x5litros.
-    const compactPattern = /(?:^|[^a-z0-9])(\\d{1,3})x(20|10|5)\\s*(?:lts?|l|litros?)\\b/g;
+    const compactPattern = /(?:^|[^a-z0-9])(\d{1,3})x(20|10|5)\s*(?:lts?|l|litros?)\b/g;
     for (const match of line.matchAll(compactPattern)) {
       const quantity = Number(match[1]);
       const size = match[2];
@@ -88,7 +88,7 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
     }
 
     // Acepta: 20lts, 20 lts, 20lt, 20 litros, 20 l; también 10 y 5.
-    const sizePattern = /\\b(20|10|5)\\s*(?:lts?|l|litros?)\\b/g;
+    const sizePattern = /\b(20|10|5)\s*(?:lts?|l|litros?)\b/g;
     for (const match of line.matchAll(sizePattern)) {
       const size = match[1];
       const sku = size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05";
@@ -99,8 +99,8 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
       const after = line.slice(index + match[0].length, index + match[0].length + 20);
       // Cantidad antes: "3 de 20lts", "3 recargas de 20 litros",
       // "2 aguas desechables 10L". Cantidad después: "20lts x 3".
-      const qtyBefore = before.match(/(\\d{1,3})(?:\\s+[a-z]+){0,5}\\s*$/);
-      const qtyAfter = after.match(/^\\s*(?:x|por)?\\s*(\\d{1,3})\\b/);
+      const qtyBefore = before.match(/(\d{1,3})(?:\s+[a-z]+){0,5}\s*$/);
+      const qtyAfter = after.match(/^\s*(?:x|por)?\s*(\d{1,3})\b/);
       const quantity = Number(qtyBefore?.[1] || qtyAfter?.[1] || 1);
       totals.set(sku, (totals.get(sku) || 0) + quantity);
     }
@@ -120,8 +120,8 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
           if (occupied.some(([start, end]) => index < end && index + alias.length > start)) continue;
           const before = line.slice(Math.max(0, index - 32), index);
           const after = line.slice(index + alias.length, index + alias.length + 18);
-          const qtyBefore = before.match(/(\\d{1,3})(?:\\s+[a-z]+){0,4}\\s*$/);
-          const qtyAfter = after.match(/^\\s*(?:x|por)?\\s*(\\d{1,3})\\b/);
+          const qtyBefore = before.match(/(\d{1,3})(?:\s+[a-z]+){0,4}\s*$/);
+          const qtyAfter = after.match(/^\s*(?:x|por)?\s*(\d{1,3})\b/);
           count += Number(qtyBefore?.[1] || qtyAfter?.[1] || 1);
           occupied.push([index, index + alias.length]);
         }
