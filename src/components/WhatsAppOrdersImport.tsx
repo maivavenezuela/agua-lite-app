@@ -21,7 +21,8 @@ function dateKey(v:string){
 }
 const ignored=new Set(["minim","minimarket","mayorista","cliente","domicilio","local","tienda","paisas"]);
 function findCandidates(row:ImportRow,sales:Sale[]){
- const text=norm(row.message+" "+row.firstLine);\n const header=norm(row.message.split(/\\r?\\n/).slice(0,2).join(" "));
+ const text=norm(row.message+" "+row.firstLine);\n const header=norm(row.message.split(/\\r?
+/).slice(0,2).join(" "));
  if(!row.dateKey)return [];
  return sales.filter(s=>{
   if(s.route_date!==row.dateKey)return false;
