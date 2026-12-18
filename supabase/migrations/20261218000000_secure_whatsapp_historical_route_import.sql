@@ -154,6 +154,9 @@ begin
         if v_route.status<>'closed' then
           raise exception 'La importación histórica solo admite rutas cerradas';
         end if;
+        if v_route.driver_id is distinct from p_driver_id then
+          raise exception 'La ruta existente no está asignada al conductor seleccionado';
+        end if;
       else
         if coalesce((v_order->>'create_route')::boolean,false) is not true then
           raise exception 'Debes elegir una ruta existente o confirmar la creación de una vuelta histórica';
@@ -178,12 +181,20 @@ begin
       where truck_id=p_truck_id and route_date=v_route_date and route_key=v_route_key;
     end if;
 
+    if nullif(v_order->>'route_id','') is not null
+       and (v_order->>'route_id')::uuid is distinct from v_route_id then
+      raise exception 'La clave de vuelta ya está vinculada a otra ruta; revisa la asignación antes de importar';
+    end if;
+
     select * into v_route
     from public.al_routes
     where id=v_route_id and truck_id=p_truck_id and route_date=v_route_date
     for update;
     if not found or v_route.status<>'closed' then
       raise exception 'La ruta histórica vinculada no existe o no está cerrada';
+    end if;
+    if v_route.driver_id is distinct from p_driver_id then
+      raise exception 'La ruta histórica no corresponde al conductor seleccionado';
     end if;
 
     -- Match customer by BOTH name and exact address. Same shop name at another address
