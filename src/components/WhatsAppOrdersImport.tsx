@@ -31,7 +31,7 @@ function findCandidates(row:ImportRow,sales:Sale[]){
   const addressTokens=address.split(" ").filter(t=>t.length>=4&&!/^\d+$/.test(t));
   const sharedAddress=addressTokens.some(token=>text.split(" ").includes(token));
   const saleNumbers=address.split(" ").filter(t=>/^\d+[a-z]?$/.test(t));
-  const numberMatch=saleNumbers.length===0||saleNumbers.some(n=>text.split(" ").includes(n));
+  const numberMatch=saleNumbers.length===0||saleNumbers.some(n=>header.split(" ").includes(n))||!saleNumbers.some(n=>/^\\d/.test(header.split(" ").find(t=>/^\\d/.test(t))||""));
   return exactCustomer|| (sharedAddress&&numberMatch);
  });
 }
