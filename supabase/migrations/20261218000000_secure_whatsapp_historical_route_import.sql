@@ -112,7 +112,7 @@ begin
     if v_payment_amount<0 or v_loaned<0 or v_returned<0 then
       raise exception 'Los importes y cantidades de envases no pueden ser negativos';
     end if;
-    if v_payment_amount>0 and v_payment_method not in ('cash','bank_transfer') then
+    if v_payment_amount>0 and (v_payment_method is null or v_payment_method not in ('cash','bank_transfer')) then
       raise exception 'Un pago importado debe indicar efectivo o transferencia';
     end if;
     if exists (
