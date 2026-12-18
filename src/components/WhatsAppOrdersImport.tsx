@@ -79,7 +79,7 @@ const PRODUCT_ALIASES: Record<string, string[]> = {
 function detectProducts(message: string, products: Product[]): ItemDraft[] {
   const catalog = new Map(products.map(product => [product.sku.toUpperCase(), product]));
   const totals = new Map<string, number>();
-  const lines = norm(message).split(/\n+/).filter(Boolean);
+  const lines = message.split(/\r?\n/).map(norm).filter(Boolean);
   for (const line of lines) {
     for (const [sku, aliases] of Object.entries(PRODUCT_ALIASES)) {
       if (!catalog.has(sku)) continue;
@@ -100,7 +100,7 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
           if (sku === "ENV-20" && !line.includes("botellon nuevo") && !line.includes("envase nuevo")) continue;
           const before = line.slice(Math.max(0, index - 24), index);
           const after = line.slice(index + alias.length, index + alias.length + 18);
-          const qtyBefore = before.match(/(\d{1,3})\s*(?:x|unidades?|unid|de)?\s*$/);
+          const qtyBefore = before.match(/(\d{1,3})\s*(?:(?:recargas?|unidades?|unid|bolsas?|botellones?)\s*)?(?:x|de)?\s*$/);
           const qtyAfter = after.match(/^\s*(?:x|por)?\s*(\d{1,3})\b/);
           const quantity = Number(qtyBefore?.[1] || qtyAfter?.[1] || 1);
           count += quantity;
