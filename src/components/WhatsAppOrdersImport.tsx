@@ -134,7 +134,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
     return row.approved && !duplicateKeys.has(key) && /^\d{4}-\d{2}-\d{2}$/.test(row.dateKey)
       && /^\d{1,2}:\d{2}(:\d{2})?$/.test(time) && row.customerName.trim() && row.address.trim()
       && row.routeKey.trim() && (row.routeId || row.createRoute)
-      && row.items.length > 0 && row.items.every(item => item.product_id && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0 && item.unit_price.trim() !== "" && Number.isFinite(Number(item.unit_price)) && Number(item.unit_price) >= 0)
+      && row.items.length > 0 && row.items.every(item => item.product_id && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0 && item.unit_price.trim() !== "" && Number.isInteger(Number(item.unit_price)) && Number(item.unit_price) >= 0)
       && row.items.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0) > 0
       && (Number(row.paymentAmount || 0) === 0 || (Number(row.paymentAmount) > 0 && !!row.paymentMethod && Number(row.paymentAmount) <= row.items.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0)))
       && Number(row.loaned) >= 0 && Number(row.returned) >= 0;
