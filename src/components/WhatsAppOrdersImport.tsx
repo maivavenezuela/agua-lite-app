@@ -1,0 +1,270 @@
+"use client";
+import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import {
+  importWhatsAppHistoricalOrders,
+  whatsappOrderIdempotencyKey,
+  type WhatsAppHistoricalOrder,
+} from "@/lib/whatsapp-import";
+
+type Sale = { id?: string; customer_name?: string; address?: string; route_date?: string };
+type Product = { id: string; name: string; sku: string };
+type Route = { id: string; route_date: string; status: string; driver_id: string | null };
+type ItemDraft = { product_id: string; quantity: string; unit_price: string };
+type ImportRow = {
+  id: number; date: string; dateKey: string; time: string; source: string;
+  classification: string; firstLine: string; message: string; review: string;
+  customerName: string; address: string; routeKey: string; routeId: string;
+  createRoute: boolean; items: ItemDraft[]; paymentAmount: string;
+  paymentMethod: "" | "cash" | "bank_transfer"; paymentReference: string;
+  loaned: string; returned: string; notes: string; approved: boolean;
+};
+
+const TRUCK_ID = "456dbbd5-be77-431d-9810-fc30d4f8de8e";
+const DRIVER_ID = "a9aa7f72-5a92-4f30-9b19-f757caf51d53";
+const supabase = createClient();
+
+function parseCsv(input: string): string[][] {
+  const rows: string[][] = []; let row: string[] = []; let cell = ""; let quoted = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (ch === '"') { if (quoted && input[i + 1] === '"') { cell += '"'; i++; } else quoted = !quoted; }
+    else if (ch === "," && !quoted) { row.push(cell); cell = ""; }
+    else if ((ch === "\n" || ch === "\r") && !quoted) {
+      if (ch === "\r" && input[i + 1] === "\n") i++;
+      row.push(cell); cell = ""; if (row.some(v => v.trim())) rows.push(row); row = [];
+    } else cell += ch;
+  }
+  row.push(cell); if (row.some(v => v.trim())) rows.push(row); return rows;
+}
+function norm(v: string) {
+  return v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+function dateKey(v: string) {
+  const m = v.trim().match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  if (m) return (m[3].length === 2 ? Number("20" + m[3]) : Number(m[3])) + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  const iso = v.trim().match(/^(\d{4}-\d{2}-\d{2})/); return iso ? iso[1] : "";
+}
+const ignored = new Set(["minim", "minimarket", "mayorista", "cliente", "domicilio", "local", "tienda", "paisas"]);
+function findCandidates(row: ImportRow, sales: Sale[]) {
+  const text = norm(row.message + " " + row.firstLine);
+  const header = norm(row.message.split(/\r?\n/).slice(0, 2).join(" "));
+  if (!row.dateKey) return [];
+  return sales.filter(s => {
+    if (s.route_date !== row.dateKey) return false;
+    const customer = norm(s.customer_name || ""); const address = norm(s.address || "");
+    const exactCustomer = customer.length >= 5 && !ignored.has(customer) && text.includes(customer);
+    const addressTokens = address.split(" ").filter(t => t.length >= 4 && !/^\d+$/.test(t));
+    const sharedAddress = addressTokens.some(token => header.split(" ").includes(token));
+    const saleNumbers = address.split(" ").filter(t => /^\d+[a-z]?$/.test(t));
+    const headerNumbers = header.split(" ").filter(t => /^\d+[a-z]?$/.test(t));
+    const numberMatch = saleNumbers.length === 0 || headerNumbers.length === 0 || saleNumbers.some(n => headerNumbers.includes(n));
+    return exactCustomer || (sharedAddress && numberMatch);
+  });
+}
+function blankItem(): ItemDraft { return { product_id: "", quantity: "1", unit_price: "" }; }
+function patchRow(rows: ImportRow[], id: number, patch: Partial<ImportRow>) {
+  return rows.map(row => row.id === id ? { ...row, ...patch } : row);
+}
+
+export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sales?: Sale[]; products?: Product[] }) {
+  const [rows, setRows] = useState<ImportRow[]>([]);
+  const [fileName, setFileName] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [routes, setRoutes] = useState<Route[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [result, setResult] = useState<{ created: number; duplicates: number } | null>(null);
+
+  useEffect(() => {
+    supabase.from("al_routes").select("id,route_date,status,driver_id")
+      .eq("truck_id", TRUCK_ID).eq("status", "closed").eq("driver_id", DRIVER_ID)
+      .order("route_date", { ascending: true })
+      .then(({ data, error: routeError }) => {
+        if (!routeError) setRoutes((data || []) as Route[]);
+      });
+  }, []);
+
+  async function loadFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]; if (!file) return;
+    setError(""); setNotice(""); setResult(null);
+    try {
+      const parsed = parseCsv((await file.text()).replace(/^\uFEFF/, ""));
+      if (parsed.length < 2) throw new Error("El archivo no contiene filas para revisar.");
+      const h = parsed[0].map(norm);
+      const ix = (names: string[]) => h.findIndex(v => names.some(n => v.includes(n)));
+      const d = ix(["fecha original", "fecha"]), t = ix(["hora original", "hora"]);
+      const s = ix(["fuente", "origen"]), c = ix(["clasificacion", "tipo"]);
+      const f = ix(["primera linea", "cliente"]), m = ix(["mensaje original", "mensaje"]);
+      const r = ix(["puntos por revisar", "revision"]);
+      if ([d, s, c, m].some(v => v < 0)) throw new Error("No reconozco las columnas. Usa el CSV exportado desde la hoja Mensajes de la conciliación.");
+      const data = parsed.slice(1).map((a, i) => {
+        const date = a[d] || ""; const key = dateKey(date); const message = a[m] || "";
+        const firstLine = f >= 0 ? a[f] || "" : "";
+        const matchingRoutes = routes.filter(route => route.route_date === key);
+        return {
+          id: i, date, dateKey: key, time: t >= 0 ? a[t] || "" : "",
+          source: s >= 0 ? a[s] || "" : "", classification: a[c] || "",
+          firstLine, message, review: r >= 0 ? a[r] || "" : "",
+          customerName: firstLine.trim(), address: "", routeKey: "", routeId: matchingRoutes.length === 1 ? matchingRoutes[0].id : "",
+          createRoute: false, items: [blankItem()], paymentAmount: "", paymentMethod: "" as const,
+          paymentReference: "", loaned: "0", returned: "0", notes: "", approved: false,
+        } satisfies ImportRow;
+      }).filter(v => v.message.trim() && norm(v.classification).includes("posible pedido"));
+      if (!data.length) throw new Error("No encontré filas clasificadas como posibles pedidos.");
+      setRows(data); setFileName(file.name);
+      setNotice("CSV cargado. Cada pedido requiere revisión manual de cliente, dirección, vuelta, productos, cantidades, precios y pago. No se infiere ningún dato contable.");
+    } catch (e) {
+      setRows([]); setFileName(""); setError(e instanceof Error ? e.message : "No se pudo leer el archivo.");
+    } finally { event.target.value = ""; }
+  }
+
+  const candidateMap = useMemo(() => new Map(rows.map(row => [row.id, findCandidates(row, sales)])), [rows, sales]);
+  const duplicateKeys = useMemo(() => {
+    const counts = new Map<string, number>();
+    rows.forEach(row => { const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|"); counts.set(key, (counts.get(key) || 0) + 1); });
+    return new Set(Array.from(counts).filter(([, count]) => count > 1).map(([key]) => key));
+  }, [rows]);
+  const approvedCount = rows.filter(r => r.approved).length;
+  const validRows = rows.filter(row => {
+    const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|");
+    const time = row.time.trim();
+    return row.approved && !duplicateKeys.has(key) && /^\d{4}-\d{2}-\d{2}$/.test(row.dateKey)
+      && /^\d{1,2}:\d{2}(:\d{2})?$/.test(time) && row.customerName.trim() && row.address.trim()
+      && row.routeKey.trim() && (row.routeId || row.createRoute)
+      && row.items.length > 0 && row.items.every(item => item.product_id && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0 && item.unit_price.trim() !== "" && Number.isInteger(Number(item.unit_price)) && Number(item.unit_price) >= 0)
+      && row.items.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0) > 0
+      && (Number(row.paymentAmount || 0) === 0 || (Number(row.paymentAmount) > 0 && !!row.paymentMethod && Number(row.paymentAmount) <= row.items.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0)))
+      && Number(row.loaned) >= 0 && Number(row.returned) >= 0;
+  });
+  const invalidApproved = approvedCount - validRows.length;
+
+  function update(id: number, patch: Partial<ImportRow>) { setRows(current => patchRow(current, id, patch)); }
+  function updateItem(id: number, index: number, patch: Partial<ItemDraft>) {
+    setRows(current => current.map(row => row.id === id ? { ...row, items: row.items.map((item, i) => i === index ? { ...item, ...patch } : item) } : row));
+  }
+  async function runImport() {
+    if (!validRows.length || busy) return;
+    const warning = `Vas a registrar ${validRows.length} ventas históricas en producción para CAM-01 / Alejandro. Esto descontará stock del camión y registrará cargos/pagos indicados. Los lotes se procesan de 50 en 50. ¿Confirmas?`;
+    if (!window.confirm(warning)) return;
+    setBusy(true); setError(""); setNotice(""); setProgress("Preparando importación…");
+    let created = 0; let duplicates = 0;
+    try {
+      for (let offset = 0; offset < validRows.length; offset += 50) {
+        const batch = validRows.slice(offset, offset + 50);
+        setProgress(`Importando lote ${Math.floor(offset / 50) + 1} de ${Math.ceil(validRows.length / 50)}…`);
+        const orders: WhatsAppHistoricalOrder[] = [];
+        for (const row of batch) {
+          const time = row.time.length === 5 ? row.time + ":00" : row.time;
+          const idempotency_key = await whatsappOrderIdempotencyKey({ route_date: row.dateKey, original_time: row.time, original_message: row.message });
+          orders.push({
+            idempotency_key, route_key: row.routeKey.trim(), route_date: row.dateKey,
+            route_id: row.routeId || null, create_route: row.createRoute,
+            occurred_at: `${row.dateKey}T${time}-04:00`,
+            customer_name: row.customerName.trim(), address: row.address.trim(),
+            source: row.source, original_message: row.message, notes: row.notes.trim() || null,
+            items: row.items.map(item => ({ product_id: item.product_id, quantity: Number(item.quantity), unit_price: Number(item.unit_price) })),
+            payment_amount: Number(row.paymentAmount || 0), payment_method: row.paymentMethod || null,
+            payment_reference: row.paymentReference.trim() || null,
+            loaned_containers: Number(row.loaned || 0), returned_containers: Number(row.returned || 0),
+          });
+        }
+        const response = await importWhatsAppHistoricalOrders({ truckId: TRUCK_ID, driverId: DRIVER_ID, orders });
+        created += response.created; duplicates += response.duplicates;
+      }
+      setResult({ created, duplicates }); setProgress("");
+      setNotice(`Importación completada: ${created} ventas nuevas y ${duplicates} pedidos ya importados (sin duplicar inventario).`);
+      setRows(current => current.map(row => validRows.some(v => v.id === row.id) ? { ...row, approved: false } : row));
+    } catch (e) {
+      setError(`La importación se detuvo. ${created} ventas se habían confirmado en lotes anteriores; puedes volver a ejecutar con las mismas filas porque las claves idempotentes evitan duplicarlas. Detalle: ${e instanceof Error ? e.message : "Error desconocido"}`);
+      setProgress("");
+    } finally { setBusy(false); }
+  }
+
+  return <section className="panel" style={{ marginBottom: 18 }}>
+    <div className="panel-heading"><div><h3>Importar pedidos históricos de WhatsApp</h3><p>Registra ventas reales de CAM-01 / Alejandro. Cada fila se revisa antes de descontar inventario o registrar pagos.</p></div>
+      {rows.length > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setRows([]); setFileName(""); setResult(null); }}>Limpiar</button>}
+    </div>
+    <div className="form-stack">
+      <label>Subir CSV de la hoja “Mensajes”<input type="file" accept=".csv,text/csv" onChange={loadFile} disabled={busy} /></label>
+      {fileName && <p className="tiny-note">Archivo: {fileName} · {rows.length} posibles pedidos leídos</p>}
+      {error && <div className="alert error">{error}</div>}
+      {notice && <div className="alert">{notice}</div>}
+      {progress && <div className="alert">{progress}</div>}
+      {result && <div className="alert success">Nuevas: {result.created} · Ya existentes: {result.duplicates}</div>}
+    </div>
+    {rows.length > 0 && <>
+      <div className="kpi-grid" style={{ marginTop: 16 }}>
+        <article className="kpi"><span>Pedidos posibles</span><strong>{rows.length}</strong></article>
+        <article className="kpi"><span>Revisados y marcados</span><strong>{approvedCount}</strong></article>
+        <article className="kpi"><span>Listos para importar</span><strong>{validRows.length}</strong></article>
+        <article className="kpi"><span>Requieren corrección</span><strong>{invalidApproved}</strong></article>
+      </div>
+      {duplicateKeys.size > 0 && <div className="alert error" style={{ marginTop: 12 }}>Hay mensajes repetidos dentro del CSV ({duplicateKeys.size} grupos). No se importarán hasta quitar la duplicación del archivo.</div>}
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 16 }}>
+        <button type="button" className="primary-button" disabled={busy || validRows.length === 0} onClick={runImport}>{busy ? "Importando…" : `Importar ${validRows.length} pedidos revisados`}</button>
+        <span className="tiny-note">Máximo 50 por transacción · CAM-01 · Alejandro · Ayudante sin asignar en rutas nuevas</span>
+      </div>
+      <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
+        {rows.map((row, index) => {
+          const matches = candidateMap.get(row.id) || [];
+          const duplicate = duplicateKeys.has([row.dateKey, row.time.trim(), norm(row.message)].join("|"));
+          const total = row.items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0);
+          const routeOptions = routes.filter(route => route.route_date === row.dateKey);
+          const ready = validRows.some(v => v.id === row.id);
+          return <details key={row.id} style={{ border: "1px solid #d8dee8", borderRadius: 12, padding: 12, background: ready ? "#f2fbf5" : "#fff" }}>
+            <summary style={{ cursor: "pointer", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <b>#{index + 1} · {row.date || "Sin fecha"} {row.time}</b>
+              <span>{row.customerName || row.firstLine || "Pedido sin cliente"}</span>
+              <span style={{ marginLeft: "auto", fontWeight: 700 }}>{ready ? "Listo" : row.approved ? "Corregir datos" : "Pendiente de revisión"}</span>
+              {matches.length > 0 && <span className="pricing-state">Posible coincidencia: {matches.length}</span>}
+              {duplicate && <span className="pricing-state">Duplicado en CSV</span>}
+            </summary>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 10, marginTop: 14 }}>
+              <label>Cliente<input value={row.customerName} onChange={e => update(row.id, { customerName: e.target.value })} /></label>
+              <label>Dirección exacta<input value={row.address} onChange={e => update(row.id, { address: e.target.value })} placeholder="Escribe la dirección del pedido" /></label>
+              <label>Fecha original<input type="date" value={row.dateKey} onChange={e => update(row.id, { dateKey: e.target.value })} /></label>
+              <label>Hora original<input type="time" value={row.time.slice(0, 5)} onChange={e => update(row.id, { time: e.target.value })} /></label>
+              <label>Clave de vuelta<input value={row.routeKey} onChange={e => update(row.id, { routeKey: e.target.value })} placeholder="Ej.: 2026-12-14-vuelta-1" /></label>
+              <label>Ruta cerrada existente<select value={row.routeId} onChange={e => update(row.id, { routeId: e.target.value, createRoute: false })}>
+                <option value="">— Elegir si existe —</option>{routeOptions.map(route => <option key={route.id} value={route.id}>{route.id.slice(0, 8)} · {route.status}</option>)}
+              </select></label>
+            </div>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
+              <input type="checkbox" checked={row.createRoute} onChange={e => update(row.id, { createRoute: e.target.checked, routeId: e.target.checked ? "" : row.routeId })} />
+              Crear una vuelta histórica nueva para esta fecha y clave (sin cierre de caja).
+            </label>
+            {matches.length > 0 && <div className="alert" style={{ marginTop: 10 }}>Posible coincidencia con venta existente: {matches.map(s => `${s.customer_name || "Cliente"} · ${s.address || "Sin dirección"}`).join(" | ")}. Comprueba si ya fue registrada; no se descarta automáticamente.</div>}
+            {row.review && <p className="tiny-note" style={{ marginTop: 8 }}>Observación del conciliador: {row.review}</p>}
+            <div style={{ marginTop: 14 }}>
+              <b>Productos y precios</b>
+              {row.items.map((item, itemIndex) => <div key={itemIndex} style={{ display: "grid", gridTemplateColumns: "minmax(180px,2fr) minmax(80px,.6fr) minmax(110px,1fr) auto", gap: 8, alignItems: "end", marginTop: 8 }}>
+                <label>Producto<select value={item.product_id} onChange={e => updateItem(row.id, itemIndex, { product_id: e.target.value })}><option value="">Seleccionar producto</option>{products.map(product => <option key={product.id} value={product.id}>{product.sku} · {product.name}</option>)}</select></label>
+                <label>Cantidad<input type="number" min="1" step="1" value={item.quantity} onChange={e => updateItem(row.id, itemIndex, { quantity: e.target.value })} /></label>
+                <label>Precio unitario<input type="number" min="0" step="1" value={item.unit_price} onChange={e => updateItem(row.id, itemIndex, { unit_price: e.target.value })} placeholder="Precio real" /></label>
+                <button type="button" className="secondary-button" disabled={busy || row.items.length === 1} onClick={() => update(row.id, { items: row.items.filter((_, i) => i !== itemIndex) })}>Quitar</button>
+              </div>)}
+              <button type="button" className="secondary-button" style={{ marginTop: 8 }} disabled={busy} onClick={() => update(row.id, { items: [...row.items, blankItem()] })}>Agregar producto</button>
+              <p className="tiny-note">Total calculado: <b>{total.toLocaleString("es-CL")}</b></p>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginTop: 12 }}>
+              <label>Pago recibido<input type="number" min="0" step="1" value={row.paymentAmount} onChange={e => update(row.id, { paymentAmount: e.target.value })} placeholder="0 si no hay pago confirmado" /></label>
+              <label>Método de pago<select value={row.paymentMethod} onChange={e => update(row.id, { paymentMethod: e.target.value as ImportRow["paymentMethod"] })}><option value="">Sin pago registrado</option><option value="cash">Efectivo</option><option value="bank_transfer">Transferencia (pendiente de confirmar)</option></select></label>
+              <label>Referencia de transferencia<input value={row.paymentReference} onChange={e => update(row.id, { paymentReference: e.target.value })} /></label>
+              <label>Envases prestados<input type="number" min="0" step="1" value={row.loaned} onChange={e => update(row.id, { loaned: e.target.value })} /></label>
+              <label>Envases devueltos<input type="number" min="0" step="1" value={row.returned} onChange={e => update(row.id, { returned: e.target.value })} /></label>
+              <label>Notas<input value={row.notes} onChange={e => update(row.id, { notes: e.target.value })} /></label>
+            </div>
+            <details style={{ marginTop: 10 }}><summary style={{ cursor: "pointer" }}>Ver mensaje original de WhatsApp</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{row.message}</pre><p className="tiny-note">Fuente original: {row.source}</p></details>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, fontWeight: 700 }}>
+              <input type="checkbox" checked={row.approved} onChange={e => update(row.id, { approved: e.target.checked })} disabled={busy} />
+              Revisé este pedido y confirmé todos sus datos antes de registrarlo.
+            </label>
+          </details>;
+        })}
+      </div>
+    </>}
+  </section>;
+}
