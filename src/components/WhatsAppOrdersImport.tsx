@@ -64,6 +64,58 @@ function findCandidates(row: ImportRow, sales: Sale[]) {
   });
 }
 function blankItem(): ItemDraft { return { product_id: "", quantity: "1", unit_price: "" }; }
+
+const PRODUCT_ALIASES: Record<string, string[]> = {
+  "AG-REC-20": ["recarga de 20 litros", "recarga 20 litros", "recargas 20 litros", "recarga 20l", "recargas 20l", "20 litros", "20l"],
+  "AG-REC-10": ["recarga de 10 litros", "recarga 10 litros", "recarga 10l", "recargas 10l"],
+  "AG-DES-10": ["agua desechable 10 litros", "desechable 10 litros", "desechable 10l", "10 litros", "10l"],
+  "AG-DES-05": ["agua desechable 5 litros", "desechable 5 litros", "desechable 5l", "5 litros", "5l"],
+  "ENV-10": ["botellon nuevo 10 litros", "botellon nuevo 10l", "envase nuevo 10 litros"],
+  "ENV-20": ["botellon nuevo 20 litros", "botellon nuevo 20l", "envase nuevo 20 litros"],
+  "HI-GOU-01": ["hielo gourmet", "hielo premium", "gourmet 1 kg", "gourmet 1kg"],
+  "HI-TRA-01": ["hielo tradicional 1 kg", "hielo tradicional 1kg", "hielo tradicional"],
+  "HI-TRA-02": ["hielo tradicional 2 kg", "hielo tradicional 2kg"],
+};
+function detectProducts(message: string, products: Product[]): ItemDraft[] {
+  const catalog = new Map(products.map(product => [product.sku.toUpperCase(), product]));
+  const totals = new Map<string, number>();
+  const lines = norm(message).split(/\n+/).filter(Boolean);
+  for (const line of lines) {
+    for (const [sku, aliases] of Object.entries(PRODUCT_ALIASES)) {
+      if (!catalog.has(sku)) continue;
+      let count = 0;
+      const ordered = [...aliases].sort((a, b) => b.length - a.length);
+      const occupied: Array<[number, number]> = [];
+      for (const alias of ordered) {
+        let from = 0;
+        while (true) {
+          const index = line.indexOf(alias, from);
+          if (index < 0) break;
+          from = index + alias.length;
+          if (occupied.some(([start, end]) => index < end && index + alias.length > start)) continue;
+          if (sku === "AG-DES-10" && line.includes("recarga") && !alias.includes("desechable")) continue;
+          if (sku === "AG-REC-20" && line.includes("botellon nuevo")) continue;
+          if (sku === "AG-REC-10" && !line.includes("recarga")) continue;
+          if (sku === "ENV-10" && !line.includes("botellon nuevo") && !line.includes("envase nuevo")) continue;
+          if (sku === "ENV-20" && !line.includes("botellon nuevo") && !line.includes("envase nuevo")) continue;
+          const before = line.slice(Math.max(0, index - 24), index);
+          const after = line.slice(index + alias.length, index + alias.length + 18);
+          const qtyBefore = before.match(/(\d{1,3})\s*(?:x|unidades?|unid|de)?\s*$/);
+          const qtyAfter = after.match(/^\s*(?:x|por)?\s*(\d{1,3})\b/);
+          const quantity = Number(qtyBefore?.[1] || qtyAfter?.[1] || 1);
+          count += quantity;
+          occupied.push([index, index + alias.length]);
+        }
+      }
+      if (count > 0) totals.set(sku, (totals.get(sku) || 0) + count);
+    }
+  }
+  return Array.from(totals, ([sku, quantity]) => ({
+    product_id: catalog.get(sku)!.id,
+    quantity: String(quantity),
+    unit_price: "",
+  }));
+}
 function patchRow(rows: ImportRow[], id: number, patch: Partial<ImportRow>) {
   return rows.map(row => row.id === id ? { ...row, ...patch } : row);
 }
@@ -109,13 +161,14 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
           source: s >= 0 ? a[s] || "" : "", classification: a[c] || "",
           firstLine, message, review: r >= 0 ? a[r] || "" : "",
           customerName: firstLine.trim(), address: "", routeKey: "", routeId: matchingRoutes.length === 1 ? matchingRoutes[0].id : "",
-          createRoute: false, items: [blankItem()], paymentAmount: "", paymentMethod: "" as const,
+          createRoute: false, items: detectProducts(message, products).length ? detectProducts(message, products) : [blankItem()], paymentAmount: "", paymentMethod: "" as const,
           paymentReference: "", loaned: "0", returned: "0", notes: "", approved: false,
         } satisfies ImportRow;
       }).filter(v => v.message.trim() && norm(v.classification).includes("posible pedido"));
       if (!data.length) throw new Error("No encontré filas clasificadas como posibles pedidos.");
       setRows(data); setFileName(file.name);
-      setNotice("CSV cargado. Cada pedido requiere revisión manual de cliente, dirección, vuelta, productos, cantidades, precios y pago. No se infiere ningún dato contable.");
+      const detected = data.filter(row => row.items.some(item => item.product_id)).length;
+      setNotice(`CSV cargado: ${detected} pedidos tienen productos y cantidades reconocidos automáticamente. Revisa los resultados y completa solo lo que falte; precios, direcciones, pagos y envases nunca se inventan.`);
     } catch (e) {
       setRows([]); setFileName(""); setError(e instanceof Error ? e.message : "No se pudo leer el archivo.");
     } finally { event.target.value = ""; }
@@ -240,6 +293,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
             {row.review && <p className="tiny-note" style={{ marginTop: 8 }}>Observación del conciliador: {row.review}</p>}
             <div style={{ marginTop: 14 }}>
               <b>Productos y precios</b>
+              {row.items.some(item => item.product_id) && <p className="tiny-note">Productos y cantidades sugeridos desde el mensaje original. Confirma que coincidan antes de importar; el precio histórico se completa aparte.</p>}
               {row.items.map((item, itemIndex) => <div key={itemIndex} style={{ display: "grid", gridTemplateColumns: "minmax(180px,2fr) minmax(80px,.6fr) minmax(110px,1fr) auto", gap: 8, alignItems: "end", marginTop: 8 }}>
                 <label>Producto<select value={item.product_id} onChange={e => updateItem(row.id, itemIndex, { product_id: e.target.value })}><option value="">Seleccionar producto</option>{products.map(product => <option key={product.id} value={product.id}>{product.sku} · {product.name}</option>)}</select></label>
                 <label>Cantidad<input type="number" min="1" step="1" value={item.quantity} onChange={e => updateItem(row.id, itemIndex, { quantity: e.target.value })} /></label>
