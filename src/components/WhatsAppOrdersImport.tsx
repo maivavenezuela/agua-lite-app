@@ -1,7 +1,7 @@
 "use client";
 import { ChangeEvent, useMemo, useState } from "react";
 
-type Sale = { id:string; customer_name?:string; address?:string; route_date?:string; items?:Array<{sku?:string;quantity?:number}>; created_at?:string };
+type Sale = { id?:string; customer_name?:string; address?:string; route_date?:string; items?:Array<{sku?:string;quantity?:number}>; created_at?:string };
 type ImportRow = { date:string; dateKey:string; time:string; source:string; classification:string; firstLine:string; message:string; review:string };
 function parseCsv(input:string):string[][] {
  const rows:string[][]=[]; let row:string[]=[]; let cell=""; let quoted=false;
