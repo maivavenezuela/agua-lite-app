@@ -2,7 +2,7 @@
 
 ## Estado y límites
 
-La migración `20261218000000_secure_whatsapp_historical_route_import.sql` agrega la RPC administrativa `al_admin_import_whatsapp_route_sales`. **El archivo SQL está en la rama del PR y no se ha aplicado a Supabase de producción.** No se han importado ventas ni se han creado rutas reales.
+La migración `20261218000000_secure_whatsapp_historical_route_import.sql` agrega la RPC administrativa `al_admin_import_whatsapp_route_sales`. **La migración ya está aplicada en Supabase de producción y la RPC está disponible.** La activación del importador en la aplicación depende de desplegar el frontend. No se han importado ventas ni se han creado rutas reales.
 
 La RPC procesa lotes de 1 a 50 pedidos por transacción. Si un pedido falla por validación, ruta, producto, precio, stock o envases, se revierte el lote completo. Los reintentos con la misma clave son idempotentes: devuelven la venta ya creada y no vuelven a descontar stock ni caja.
 
@@ -57,7 +57,7 @@ La clave se calcula con fecha, hora y mensaje original; excluye el teléfono/fue
 - Conserva fuente y mensaje original en las notas de la venta y en auditoría.
 - El mismo nombre de negocio en otra dirección se trata como cliente separado: la búsqueda exige coincidencia exacta de nombre y dirección.
 
-## Reglas antes de habilitar el botón final
+## Uso desde Administración > Ventas de ruta
 
 1. No convertir automáticamente mensajes ambiguos en productos, cantidades, precios, pagos o envases.
 2. No asignar automáticamente una vuelta cuando el mensaje no permita determinarla.
