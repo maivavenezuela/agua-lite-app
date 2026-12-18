@@ -78,6 +78,15 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
   const lines = message.split(/\\r?\\n/).map(norm).filter(Boolean);
 
   for (const line of lines) {
+    // Formato compacto: 3x20lts, 2x10L, 4x5litros.
+    const compactPattern = /(?:^|[^a-z0-9])(\\d{1,3})x(20|10|5)\\s*(?:lts?|l|litros?)\\b/g;
+    for (const match of line.matchAll(compactPattern)) {
+      const quantity = Number(match[1]);
+      const size = match[2];
+      const sku = size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05";
+      if (catalog.has(sku)) totals.set(sku, (totals.get(sku) || 0) + quantity);
+    }
+
     // Acepta: 20lts, 20 lts, 20lt, 20 litros, 20 l; también 10 y 5.
     const sizePattern = /\\b(20|10|5)\\s*(?:lts?|l|litros?)\\b/g;
     for (const match of line.matchAll(sizePattern)) {
