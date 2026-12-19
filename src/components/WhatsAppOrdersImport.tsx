@@ -63,7 +63,15 @@ function findCandidates(row: ImportRow, sales: Sale[]) {
     return exactCustomer || (sharedAddress && numberMatch);
   });
 }
-function blankItem(): ItemDraft { return { product_id: "", quantity: "1", unit_price: "" }; }
+function blankItem(): ItemDraft { return { product_id: "", quantity: "1", unit_price: "" }; }\nfunction extractAddress(message: string): string {
+  const lines = message.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const candidate = lines[1] || "";
+  if (!candidate || candidate.length < 3 || /^\d+(?:[.,]\d+)?$/.test(candidate)) return "";
+  if (/\b(?:lts?|litros?|kilos?|kg|hielo|transferencia|efectivo|credito|cr[eé]dito|paga|pago|completo|bid[oó]n|bolsa|emprestado|prestado|total)\b/i.test(candidate)) return "";
+  if (/^\d{3,7}\s*[?!.]?$/.test(candidate)) return "";
+  return candidate;
+}
+
 
 // Los tamaños 20/10/5 L tienen una equivalencia operativa fija acordada:
 // 20 L = recarga; 10 L y 5 L = desechables. No se infieren envases.
@@ -75,9 +83,21 @@ const ICE_ALIASES: Record<string, string[]> = {
 function detectProducts(message: string, products: Product[]): ItemDraft[] {
   const catalog = new Map(products.map(product => [product.sku.toUpperCase(), product]));
   const totals = new Map<string, number>();
+  const prices = new Map<string, string | null>();
+  const registerPrice = (sku: string, price: string) => {
+    if (!prices.has(sku)) prices.set(sku, price);
+    else if (prices.get(sku) !== price) prices.set(sku, null);
+  };
   const lines = message.split(/\r?\n/).map(norm).filter(Boolean);
 
   for (const line of lines) {
+    // Precio unitario explícito en formatos como "2 Lts20 900" o "5 Lts 20 x1100".
+    const pricedPattern = /\b(\d{1,3})\s*(?:lts?\s*)?(20|10|5)\s*(?:lts?|l|litros?)?\s*x?\s*(\d{3,7})\b/g;
+    for (const match of line.matchAll(pricedPattern)) {
+      const size = match[2];
+      const sku = size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05";
+      if (catalog.has(sku)) registerPrice(sku, match[3]);
+    }
     // Formato compacto: 3x20lts, 2x10L, 4x5litros.
     const compactPattern = /(?:^|[^a-z0-9])(\d{1,3})x(20|10|5)\s*(?:lts?|l|litros?)\b/g;
     for (const match of line.matchAll(compactPattern)) {
@@ -133,7 +153,7 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
   return Array.from(totals, ([sku, quantity]) => ({
     product_id: catalog.get(sku)!.id,
     quantity: String(quantity),
-    unit_price: "",
+    unit_price: prices.get(sku) || "",
   }));
 }
 function patchRow(rows: ImportRow[], id: number, patch: Partial<ImportRow>) {
@@ -180,7 +200,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
           id: i, date, dateKey: key, time: t >= 0 ? a[t] || "" : "",
           source: s >= 0 ? a[s] || "" : "", classification: a[c] || "",
           firstLine, message, review: r >= 0 ? a[r] || "" : "",
-          customerName: firstLine.trim(), address: "",
+          customerName: firstLine.trim(), address: extractAddress(message),
           routeKey: key ? `${key}-respaldo-historico` : "",
           routeId: matchingRoutes.length === 1 ? matchingRoutes[0].id : "",
           createRoute: matchingRoutes.length !== 1,
@@ -337,7 +357,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
             </summary>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 10, marginTop: 14 }}>
               <label>Cliente<input value={row.customerName} onChange={e => update(row.id, { customerName: e.target.value })} /></label>
-              <label>Dirección exacta<input value={row.address} onChange={e => update(row.id, { address: e.target.value })} placeholder="Escribe la dirección del pedido" /></label>
+              <label>Dirección extraída del mensaje (confirmar)<input value={row.address} onChange={e => update(row.id, { address: e.target.value })} placeholder="Escribe la dirección del pedido" /></label>
               <label>Fecha original<input type="date" value={row.dateKey} onChange={e => update(row.id, { dateKey: e.target.value })} /></label>
               <label>Hora original<input type="time" value={row.time.slice(0, 5)} onChange={e => update(row.id, { time: e.target.value })} /></label>
               <label>Ruta asignada<input value={row.routeId ? `Ruta existente · ${row.routeId.slice(0, 8)}` : "Ruta histórica de respaldo automática"} readOnly /></label>
