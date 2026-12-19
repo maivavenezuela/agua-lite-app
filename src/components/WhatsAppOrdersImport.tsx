@@ -63,18 +63,28 @@ function findCandidates(row: ImportRow, sales: Sale[]) {
     return exactCustomer || (sharedAddress && numberMatch);
   });
 }
-function blankItem(): ItemDraft { return { product_id: "", quantity: "1", unit_price: "" }; }\nfunction extractAddress(message: string): string {
-  const lines = message.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const candidate = lines[1] || "";
-  if (!candidate || candidate.length < 3 || /^\d+(?:[.,]\d+)?$/.test(candidate)) return "";
-  if (/\b(?:lts?|litros?|kilos?|kg|hielo|transferencia|efectivo|credito|cr[eé]dito|paga|pago|completo|bid[oó]n|bolsa|emprestado|prestado|total)\b/i.test(candidate)) return "";
-  if (/^\d{3,7}\s*[?!.]?$/.test(candidate)) return "";
-  return candidate;
+function blankItem(): ItemDraft { return { product_id: "", quantity: "1", unit_price: "" }; }
+function extractCustomerAndAddress(message: string) {
+  const lines = message.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    .filter(line => !/^\[Apoyo de detección/i.test(line));
+  return { customerName: lines[0] || "", address: lines[1] || "" };
 }
-
-
-// Los tamaños 20/10/5 L tienen una equivalencia operativa fija acordada:
-// 20 L = recarga; 10 L y 5 L = desechables. No se infieren envases.
+function detectPayment(message: string, total: number) {
+  const text = norm(message);
+  const lines = message.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    .filter(line => !/^\[Apoyo de detección/i.test(line));
+  const amounts = lines.filter(line => /^\$?\s*\d{3,9}(?:[.,]\d{1,2})?\s*$/.test(line))
+    .map(line => Number(line.replace(/[^\d]/g, "")));
+  const credit = /\bcredito\b|\ba credito\b/.test(text);
+  const transfer = /\btransferencia\b|\btransfer\b|\btransfiere\b|\btranfiere\b|\btransfirio\b/.test(text);
+  if (credit) return { paymentAmount: "0", paymentMethod: "" as const, notes: "Venta a crédito; queda pendiente de cobro." };
+  const received = amounts.length ? amounts[amounts.length - 1] : total;
+  return {
+    paymentAmount: String(Math.min(received, total)),
+    paymentMethod: transfer ? "bank_transfer" as const : "cash" as const,
+    notes: transfer ? "Transferencia indicada en el mensaje; pendiente de confirmación." : "",
+  };
+}
 const ICE_ALIASES: Record<string, string[]> = {
   "HI-GOU-01": ["hielo gourmet", "hielo premium", "gourmet 1 kg", "gourmet 1kg"],
   "HI-TRA-01": ["hielo tradicional 1 kg", "hielo tradicional 1kg", "hielo tradicional"],
@@ -84,72 +94,51 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
   const catalog = new Map(products.map(product => [product.sku.toUpperCase(), product]));
   const totals = new Map<string, number>();
   const prices = new Map<string, string | null>();
-  const registerPrice = (sku: string, price: string) => {
-    if (!prices.has(sku)) prices.set(sku, price);
-    else if (prices.get(sku) !== price) prices.set(sku, null);
+  const add = (sku: string, quantity: number, price?: string) => {
+    if (!catalog.has(sku) || !Number.isInteger(quantity) || quantity <= 0) return;
+    totals.set(sku, (totals.get(sku) || 0) + quantity);
+    if (price) {
+      if (!prices.has(sku)) prices.set(sku, price);
+      else if (prices.get(sku) !== price) prices.set(sku, null);
+    }
   };
-  const lines = message.split(/\r?\n/).map(norm).filter(Boolean);
-
+  const lines = message.split(/\r?\n/).map(norm).filter(Boolean)
+    .filter(line => !line.startsWith("apoyo de deteccion derivado"));
   for (const line of lines) {
-    // Precio unitario explícito en formatos como "2 Lts20 900" o "5 Lts 20 x1100".
-    const pricedPattern = /\b(\d{1,3})\s*(?:lts?\s*)?(20|10|5)\s*(?:lts?|l|litros?)?\s*x?\s*(\d{3,7})\b/g;
-    for (const match of line.matchAll(pricedPattern)) {
-      const size = match[2];
-      const sku = size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05";
-      if (catalog.has(sku)) registerPrice(sku, match[3]);
+    // Formato real: "2 Lts20 900", "2 Lts20x900", "5 Lts 20 x1100".
+    const reversed = line.match(/^(\d{1,3})\s*(?:de\s*)?(?:lts?\s*)?(20|10|5)\s*(?:lts?|l|litros?)?\s*(?:x\s*)?(\d{3,7})?$/);
+    if (reversed) {
+      const size = reversed[2];
+      add(size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05", Number(reversed[1]), reversed[3]);
+      continue;
     }
-    // Formato compacto: 3x20lts, 2x10L, 4x5litros.
-    const compactPattern = /(?:^|[^a-z0-9])(\d{1,3})x(20|10|5)\s*(?:lts?|l|litros?)\b/g;
-    for (const match of line.matchAll(compactPattern)) {
-      const quantity = Number(match[1]);
-      const size = match[2];
-      const sku = size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05";
-      if (catalog.has(sku)) totals.set(sku, (totals.get(sku) || 0) + quantity);
+    const compact = line.match(/^(\d{1,3})x(20|10|5)\s*(?:lts?|l|litros?)$/);
+    if (compact) {
+      const size = compact[2];
+      add(size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05", Number(compact[1]));
+      continue;
     }
-
-    // Acepta: 20lts, 20 lts, 20lt, 20 litros, 20 l; también 10 y 5.
-    const sizePattern = /\b(20|10|5)\s*(?:lts?|l|litros?)\b/g;
-    for (const match of line.matchAll(sizePattern)) {
-      const size = match[1];
-      const sku = size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05";
+    const standard = line.match(/^(\d{1,3})\s*(?:de\s*)?(20|10|5)\s*(?:lts?|l|litros?)$/);
+    if (standard) {
+      const size = standard[2];
+      add(size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05", Number(standard[1]));
+      continue;
+    }
+    for (const entry of Object.entries(ICE_ALIASES)) {
+      const sku = entry[0], aliases = entry[1];
       if (!catalog.has(sku)) continue;
-
-      const index = match.index ?? 0;
-      const before = line.slice(Math.max(0, index - 48), index);
-      const after = line.slice(index + match[0].length, index + match[0].length + 20);
-      // Cantidad antes: "3 de 20lts", "3 recargas de 20 litros",
-      // "2 aguas desechables 10L". Cantidad después: "20lts x 3".
-      const qtyBefore = before.match(/(\d{1,3})(?:\s+[a-z]+){0,5}\s*$/);
-      const qtyAfter = after.match(/^\s*(?:x|por)?\s*(\d{1,3})\b/);
-      const quantity = Number(qtyBefore?.[1] || qtyAfter?.[1] || 1);
-      totals.set(sku, (totals.get(sku) || 0) + quantity);
-    }
-
-    // Detección de hielo, conservando las variantes anteriores.
-    for (const [sku, aliases] of Object.entries(ICE_ALIASES)) {
-      if (!catalog.has(sku)) continue;
-      const ordered = [...aliases].sort((a, b) => b.length - a.length);
-      const occupied: Array<[number, number]> = [];
-      let count = 0;
-      for (const alias of ordered) {
-        let from = 0;
-        while (true) {
-          const index = line.indexOf(alias, from);
-          if (index < 0) break;
-          from = index + alias.length;
-          if (occupied.some(([start, end]) => index < end && index + alias.length > start)) continue;
-          const before = line.slice(Math.max(0, index - 32), index);
-          const after = line.slice(index + alias.length, index + alias.length + 18);
-          const qtyBefore = before.match(/(\d{1,3})(?:\s+[a-z]+){0,4}\s*$/);
-          const qtyAfter = after.match(/^\s*(?:x|por)?\s*(\d{1,3})\b/);
-          count += Number(qtyBefore?.[1] || qtyAfter?.[1] || 1);
-          occupied.push([index, index + alias.length]);
-        }
+      for (const alias of aliases) {
+        const index = line.indexOf(alias);
+        if (index < 0) continue;
+        const before = line.slice(0, index);
+        const after = line.slice(index + alias.length);
+        const qtyBefore = before.match(/(\d{1,3})\s*$/);
+        const qtyAfter = after.match(/^\s*x?\s*(\d{1,3})\b/);
+        add(sku, Number(qtyBefore?.[1] || qtyAfter?.[1] || 1));
+        break;
       }
-      if (count > 0) totals.set(sku, (totals.get(sku) || 0) + count);
     }
   }
-
   return Array.from(totals, ([sku, quantity]) => ({
     product_id: catalog.get(sku)!.id,
     quantity: String(quantity),
@@ -196,22 +185,27 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
         const date = a[d] || ""; const key = dateKey(date); const message = a[m] || "";
         const firstLine = f >= 0 ? a[f] || "" : "";
         const matchingRoutes = routes.filter(route => route.route_date === key);
+        const identity = extractCustomerAndAddress(message);
+        const detectedItems = detectProducts(message, products);
+        const detectedTotal = detectedItems.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price || 0), 0);
+        const payment = detectPayment(message, detectedTotal);
         return {
           id: i, date, dateKey: key, time: t >= 0 ? a[t] || "" : "",
           source: s >= 0 ? a[s] || "" : "", classification: a[c] || "",
           firstLine, message, review: r >= 0 ? a[r] || "" : "",
-          customerName: firstLine.trim(), address: extractAddress(message),
-          routeKey: key ? `${key}-respaldo-historico` : "",
+          customerName: identity.customerName || firstLine.trim(), address: identity.address,
+          routeKey: key ? key + "-respaldo-historico" : "",
           routeId: matchingRoutes.length === 1 ? matchingRoutes[0].id : "",
           createRoute: matchingRoutes.length !== 1,
-          items: detectProducts(message, products).length ? detectProducts(message, products) : [blankItem()], paymentAmount: "", paymentMethod: "" as const,
-          paymentReference: "", loaned: "0", returned: "0", notes: "", approved: false,
+          items: detectedItems.length ? detectedItems : [blankItem()],
+          paymentAmount: payment.paymentAmount, paymentMethod: payment.paymentMethod,
+          paymentReference: "", loaned: "0", returned: "0", notes: payment.notes, approved: false,
         } satisfies ImportRow;
       }).filter(v => v.message.trim() && norm(v.classification).includes("posible pedido"));
       if (!data.length) throw new Error("No encontré filas clasificadas como posibles pedidos.");
       setRows(data); setFileName(file.name);
       const detected = data.filter(row => row.items.some(item => item.product_id)).length;
-      setNotice(`CSV cargado: ${detected} pedidos tienen productos y cantidades reconocidos automáticamente. Revisa los resultados y completa solo lo que falte; precios, direcciones, pagos y envases nunca se inventan.`);
+      setNotice(`CSV cargado: ${detected} ventas tienen productos, cantidades y precios detectados. Cliente = primera línea; dirección = segunda línea. Si no indica pago, se toma efectivo; transferencia queda pendiente de confirmar y crédito queda por cobrar.`);
     } catch (e) {
       setRows([]); setFileName(""); setError(e instanceof Error ? e.message : "No se pudo leer el archivo.");
     } finally { event.target.value = ""; }
@@ -311,7 +305,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
     </div>
     <div className="form-stack">
       <label>Subir CSV de la hoja “Mensajes”<input type="file" accept=".csv,text/csv" onChange={loadFile} disabled={busy} /></label>
-      {fileName && <p className="tiny-note">Archivo: {fileName} · {rows.length} posibles pedidos leídos</p>}
+      {fileName && <p className="tiny-note">Archivo: {fileName} · {rows.length} posibles ventas leídas</p>}
       {error && <div className="alert error">{error}</div>}
       {notice && <div className="alert">{notice}</div>}
       {progress && <div className="alert">{progress}</div>}
@@ -378,8 +372,8 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
               <p className="tiny-note">Total calculado: <b>{total.toLocaleString("es-CL")}</b></p>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginTop: 12 }}>
-              <label>Pago recibido<input type="number" min="0" step="1" value={row.paymentAmount} onChange={e => update(row.id, { paymentAmount: e.target.value })} placeholder="0 si no hay pago confirmado" /></label>
-              <label>Método de pago<select value={row.paymentMethod} onChange={e => update(row.id, { paymentMethod: e.target.value as ImportRow["paymentMethod"] })}><option value="">Sin pago registrado</option><option value="cash">Efectivo</option><option value="bank_transfer">Transferencia (pendiente de confirmar)</option></select></label>
+              <label>Pago recibido<input type="number" min="0" step="1" value={row.paymentAmount} onChange={e => update(row.id, { paymentAmount: e.target.value })} placeholder="Importe recibido; si no se indica, total de la venta" /></label>
+              <label>Método de pago<select value={row.paymentMethod} onChange={e => update(row.id, { paymentMethod: e.target.value as ImportRow["paymentMethod"] })}><option value="">Crédito / pendiente de cobro</option><option value="cash">Efectivo (por defecto)</option><option value="bank_transfer">Transferencia (pendiente de confirmar)</option></select></label>
               <label>Referencia de transferencia<input value={row.paymentReference} onChange={e => update(row.id, { paymentReference: e.target.value })} /></label>
               <label>Envases prestados<input type="number" min="0" step="1" value={row.loaned} onChange={e => update(row.id, { loaned: e.target.value })} /></label>
               <label>Envases devueltos<input type="number" min="0" step="1" value={row.returned} onChange={e => update(row.id, { returned: e.target.value })} /></label>
