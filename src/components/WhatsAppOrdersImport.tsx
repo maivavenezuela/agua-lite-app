@@ -236,6 +236,14 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
     const skipped = group.length - eligible.size;
     setNotice(`Día preparado: ${eligible.size} ventas detectadas incluidas en el lote.${skipped ? ` ${skipped} requieren identificar producto o resolver duplicado.` : ""} Completa únicamente los datos faltantes antes de registrar.`);
   }
+  function prepareAllDates() {
+    const eligible = new Set(rows.filter(row => {
+      const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|");
+      return row.dateKey && row.items.some(item => item.product_id) && !duplicateKeys.has(key);
+    }).map(row => row.id));
+    setRows(current => current.map(row => eligible.has(row.id) ? { ...row, approved: true } : row));
+    setNotice(`Lote preparado: ${eligible.size} ventas detectadas en ${dateGroups.length} fechas. Las filas incompletas seguirán bloqueadas hasta completar dirección y precios reales.`);
+  }
   function updateItem(id: number, index: number, patch: Partial<ItemDraft>) {
     setRows(current => current.map(row => row.id === id ? { ...row, items: row.items.map((item, i) => i === index ? { ...item, ...patch } : item) } : row));
   }
@@ -298,6 +306,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
       </div>
       {duplicateKeys.size > 0 && <div className="alert error" style={{ marginTop: 12 }}>Hay mensajes repetidos dentro del CSV ({duplicateKeys.size} grupos). No se importarán hasta quitar la duplicación del archivo.</div>}
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 16 }}>
+        <button type="button" className="secondary-button" disabled={busy} onClick={prepareAllDates}>Preparar todas las fechas</button>
         <button type="button" className="primary-button" disabled={busy || validRows.length === 0} onClick={runImport}>{busy ? "Registrando…" : `Registrar ${validRows.length} ventas preparadas`}</button>
         <span className="tiny-note">Agrupadas por fecha · máximo 50 por transacción · CAM-01 · Alejandro · ruta histórica automática cuando falte</span>
       </div>
@@ -317,7 +326,6 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
           const matches = candidateMap.get(row.id) || [];
           const duplicate = duplicateKeys.has([row.dateKey, row.time.trim(), norm(row.message)].join("|"));
           const total = row.items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0);
-          const routeOptions = routes.filter(route => route.route_date === row.dateKey);
           const ready = validRows.some(v => v.id === row.id);
           return <details key={row.id} style={{ border: "1px solid #d8dee8", borderRadius: 12, padding: 12, background: ready ? "#f2fbf5" : "#fff" }}>
             <summary style={{ cursor: "pointer", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
