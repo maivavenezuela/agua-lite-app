@@ -312,7 +312,7 @@ begin
 
   return jsonb_build_object(
     'created',v_created,'duplicates',v_duplicates,'results',v_results,
-    'atomic',true,'inventory_and_payments_recorded',false
+    'atomic',true,'inventory_recorded',false,'payments_recorded',true
   );
 end;
 $function$;
