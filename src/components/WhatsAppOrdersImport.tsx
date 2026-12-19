@@ -269,7 +269,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
   }
   async function runImport() {
     if (!validRows.length || busy) return;
-    const warning = `Vas a registrar ${validRows.length} ventas históricas en producción para CAM-01 / Alejandro. Esto descontará stock del camión y registrará cargos/pagos indicados. Los lotes se procesan de 50 en 50. ¿Confirmas?`;
+    const warning = `Vas a registrar ${validRows.length} ventas históricas en producción para CAM-01 / Alejandro. Se guardarán ventas, clientes, cargos y pagos; NO se consultará ni modificará inventario, existencias, cargas o movimientos de envases. Los lotes se procesan de 50 en 50. ¿Confirmas?`;
     if (!window.confirm(warning)) return;
     setBusy(true); setError(""); setNotice(""); setProgress("Preparando importación…");
     let created = 0; let duplicates = 0;
@@ -290,14 +290,14 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
             items: row.items.map(item => ({ product_id: item.product_id, quantity: Number(item.quantity), unit_price: Number(item.unit_price) })),
             payment_amount: Number(row.paymentAmount || 0), payment_method: row.paymentMethod || null,
             payment_reference: row.paymentReference.trim() || null,
-            loaned_containers: Number(row.loaned || 0), returned_containers: Number(row.returned || 0),
+            loaned_containers: 0, returned_containers: 0,
           });
         }
         const response = await importWhatsAppHistoricalOrders({ truckId: TRUCK_ID, driverId: DRIVER_ID, orders });
         created += response.created; duplicates += response.duplicates;
       }
       setResult({ created, duplicates }); setProgress("");
-      setNotice(`Importación completada: ${created} ventas nuevas y ${duplicates} pedidos ya importados (sin duplicar inventario).`);
+      setNotice(`Importación completada: ${created} ventas nuevas y ${duplicates} ventas ya importadas sin duplicar registros. No se modificó inventario ni envases.`);
       setRows(current => current.map(row => validRows.some(v => v.id === row.id) ? { ...row, approved: false } : row));
     } catch (e) {
       setError(`La importación se detuvo. ${created} ventas se habían confirmado en lotes anteriores; puedes volver a ejecutar con las mismas filas porque las claves idempotentes evitan duplicarlas. Detalle: ${e instanceof Error ? e.message : "Error desconocido"}`);
@@ -381,8 +381,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
               <label>Pago recibido<input type="number" min="0" step="1" value={row.paymentAmount} onChange={e => update(row.id, { paymentAmount: e.target.value })} placeholder="Importe recibido; si no se indica, total de la venta" /></label>
               <label>Método de pago<select value={row.paymentMethod} onChange={e => update(row.id, { paymentMethod: e.target.value as ImportRow["paymentMethod"] })}><option value="">Crédito / pendiente de cobro</option><option value="cash">Efectivo (por defecto)</option><option value="bank_transfer">Transferencia (pendiente de confirmar)</option></select></label>
               <label>Referencia de transferencia<input value={row.paymentReference} onChange={e => update(row.id, { paymentReference: e.target.value })} /></label>
-              <label>Envases prestados<input type="number" min="0" step="1" value={row.loaned} onChange={e => update(row.id, { loaned: e.target.value })} /></label>
-              <label>Envases devueltos<input type="number" min="0" step="1" value={row.returned} onChange={e => update(row.id, { returned: e.target.value })} /></label>
+              <p className="tiny-note">El registro histórico no modifica existencias ni controla envases en esta etapa.</p>
               <label>Notas<input value={row.notes} onChange={e => update(row.id, { notes: e.target.value })} /></label>
             </div>
             <details style={{ marginTop: 10 }}><summary style={{ cursor: "pointer" }}>Ver mensaje original de WhatsApp</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{row.message}</pre><p className="tiny-note">Fuente original: {row.source}</p></details>
