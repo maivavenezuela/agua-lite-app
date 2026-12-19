@@ -124,18 +124,24 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
       add(size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05", Number(standard[1]));
       continue;
     }
-    for (const entry of Object.entries(ICE_ALIASES)) {
-      const sku = entry[0], aliases = entry[1];
-      if (!catalog.has(sku)) continue;
-      for (const alias of aliases) {
-        const index = line.indexOf(alias);
-        if (index < 0) continue;
-        const before = line.slice(0, index);
-        const after = line.slice(index + alias.length);
+    const iceMatches = Object.entries(ICE_ALIASES)
+      .flatMap(([sku, aliases]) => aliases.map(alias => ({ sku, alias })))
+      .filter(entry => catalog.has(entry.sku))
+      .sort((a, b) => b.alias.length - a.alias.length);
+    const occupied: Array<[number, number]> = [];
+    for (const entry of iceMatches) {
+      let from = 0;
+      while (true) {
+        const index = line.indexOf(entry.alias, from);
+        if (index < 0) break;
+        from = index + entry.alias.length;
+        if (occupied.some(([start, end]) => index < end && index + entry.alias.length > start)) continue;
+        const before = line.slice(Math.max(0, index - 24), index);
+        const after = line.slice(index + entry.alias.length);
         const qtyBefore = before.match(/(\d{1,3})\s*$/);
         const qtyAfter = after.match(/^\s*x?\s*(\d{1,3})\b/);
-        add(sku, Number(qtyBefore?.[1] || qtyAfter?.[1] || 1));
-        break;
+        add(entry.sku, Number(qtyBefore?.[1] || qtyAfter?.[1] || 1));
+        occupied.push([index, index + entry.alias.length]);
       }
     }
   }
