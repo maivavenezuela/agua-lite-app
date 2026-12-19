@@ -180,8 +180,11 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
           id: i, date, dateKey: key, time: t >= 0 ? a[t] || "" : "",
           source: s >= 0 ? a[s] || "" : "", classification: a[c] || "",
           firstLine, message, review: r >= 0 ? a[r] || "" : "",
-          customerName: firstLine.trim(), address: "", routeKey: "", routeId: matchingRoutes.length === 1 ? matchingRoutes[0].id : "",
-          createRoute: false, items: detectProducts(message, products).length ? detectProducts(message, products) : [blankItem()], paymentAmount: "", paymentMethod: "" as const,
+          customerName: firstLine.trim(), address: "",
+          routeKey: key ? `${key}-respaldo-historico` : "",
+          routeId: matchingRoutes.length === 1 ? matchingRoutes[0].id : "",
+          createRoute: matchingRoutes.length !== 1,
+          items: detectProducts(message, products).length ? detectProducts(message, products) : [blankItem()], paymentAmount: "", paymentMethod: "" as const,
           paymentReference: "", loaned: "0", returned: "0", notes: "", approved: false,
         } satisfies ImportRow;
       }).filter(v => v.message.trim() && norm(v.classification).includes("posible pedido"));
@@ -195,6 +198,14 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
   }
 
   const candidateMap = useMemo(() => new Map(rows.map(row => [row.id, findCandidates(row, sales)])), [rows, sales]);
+  const dateGroups = useMemo(() => {
+    const grouped = new Map<string, ImportRow[]>();
+    for (const row of rows) {
+      const key = row.dateKey || "sin-fecha";
+      grouped.set(key, [...(grouped.get(key) || []), row]);
+    }
+    return Array.from(grouped.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [rows]);
   const duplicateKeys = useMemo(() => {
     const counts = new Map<string, number>();
     rows.forEach(row => { const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|"); counts.set(key, (counts.get(key) || 0) + 1); });
@@ -215,6 +226,24 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
   const invalidApproved = approvedCount - validRows.length;
 
   function update(id: number, patch: Partial<ImportRow>) { setRows(current => patchRow(current, id, patch)); }
+  function prepareDate(date: string) {
+    const group = rows.filter(row => row.dateKey === date);
+    const eligible = new Set(group.filter(row => {
+      const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|");
+      return row.items.some(item => item.product_id) && !duplicateKeys.has(key);
+    }).map(row => row.id));
+    setRows(current => current.map(row => eligible.has(row.id) ? { ...row, approved: true } : row));
+    const skipped = group.length - eligible.size;
+    setNotice(`Día preparado: ${eligible.size} ventas detectadas incluidas en el lote.${skipped ? ` ${skipped} requieren identificar producto o resolver duplicado.` : ""} Completa únicamente los datos faltantes antes de registrar.`);
+  }
+  function prepareAllDates() {
+    const eligible = new Set(rows.filter(row => {
+      const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|");
+      return row.dateKey && row.items.some(item => item.product_id) && !duplicateKeys.has(key);
+    }).map(row => row.id));
+    setRows(current => current.map(row => eligible.has(row.id) ? { ...row, approved: true } : row));
+    setNotice(`Lote preparado: ${eligible.size} ventas detectadas en ${dateGroups.length} fechas. Las filas incompletas seguirán bloqueadas hasta completar dirección y precios reales.`);
+  }
   function updateItem(id: number, index: number, patch: Partial<ItemDraft>) {
     setRows(current => current.map(row => row.id === id ? { ...row, items: row.items.map((item, i) => i === index ? { ...item, ...patch } : item) } : row));
   }
@@ -257,7 +286,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
   }
 
   return <section className="panel" style={{ marginBottom: 18 }}>
-    <div className="panel-heading"><div><h3>Importar pedidos históricos de WhatsApp</h3><p>Registra ventas reales de CAM-01 / Alejandro. Cada fila se revisa antes de descontar inventario o registrar pagos.</p></div>
+    <div className="panel-heading"><div><h3>Importar ventas históricas de WhatsApp</h3><p>Organiza las ventas por fecha y prepara cada día en bloque para CAM-01 / Alejandro. Solo se registran al confirmar la importación.</p></div>
       {rows.length > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setRows([]); setFileName(""); setResult(null); }}>Limpiar</button>}
     </div>
     <div className="form-stack">
@@ -270,28 +299,39 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
     </div>
     {rows.length > 0 && <>
       <div className="kpi-grid" style={{ marginTop: 16 }}>
-        <article className="kpi"><span>Pedidos posibles</span><strong>{rows.length}</strong></article>
-        <article className="kpi"><span>Revisados y marcados</span><strong>{approvedCount}</strong></article>
+        <article className="kpi"><span>Ventas posibles</span><strong>{rows.length}</strong></article>
+        <article className="kpi"><span>Días organizados</span><strong>{dateGroups.length}</strong></article>
         <article className="kpi"><span>Listos para importar</span><strong>{validRows.length}</strong></article>
         <article className="kpi"><span>Requieren corrección</span><strong>{invalidApproved}</strong></article>
       </div>
       {duplicateKeys.size > 0 && <div className="alert error" style={{ marginTop: 12 }}>Hay mensajes repetidos dentro del CSV ({duplicateKeys.size} grupos). No se importarán hasta quitar la duplicación del archivo.</div>}
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 16 }}>
-        <button type="button" className="primary-button" disabled={busy || validRows.length === 0} onClick={runImport}>{busy ? "Importando…" : `Importar ${validRows.length} pedidos revisados`}</button>
-        <span className="tiny-note">Máximo 50 por transacción · CAM-01 · Alejandro · Ayudante sin asignar en rutas nuevas</span>
+        <button type="button" className="secondary-button" disabled={busy} onClick={prepareAllDates}>Preparar todas las fechas</button>
+        <button type="button" className="primary-button" disabled={busy || validRows.length === 0} onClick={runImport}>{busy ? "Registrando…" : `Registrar ${validRows.length} ventas preparadas`}</button>
+        <span className="tiny-note">Agrupadas por fecha · máximo 50 por transacción · CAM-01 · Alejandro · ruta histórica automática cuando falte</span>
       </div>
-      <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
-        {rows.map((row, index) => {
+      <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
+        {dateGroups.map(([groupDate, groupRows]) => {
+          const groupReady = groupRows.filter(row => validRows.some(v => v.id === row.id)).length;
+          const groupApproved = groupRows.filter(row => row.approved).length;
+          const labelDate = groupDate === "sin-fecha" ? "Fecha por identificar" : new Date(`${groupDate}T12:00:00`).toLocaleDateString("es-CL", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+          return <section key={groupDate} style={{ border: "1px solid #cbd5e1", borderRadius: 14, padding: 14, background: "#f8fafc" }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+              <div><h4 style={{ margin: 0, textTransform: "capitalize" }}>{labelDate}</h4><p className="tiny-note" style={{ margin: "4px 0 0" }}>{groupRows.length} ventas · {groupReady} listas · {groupApproved} incluidas en lote</p></div>
+              <button type="button" className="secondary-button" disabled={busy || groupDate === "sin-fecha"} onClick={() => prepareDate(groupDate)}>Preparar ventas detectadas de este día</button>
+            </div>
+            <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+        {groupRows.map((row) => {
+          const index = rows.findIndex(item => item.id === row.id);
           const matches = candidateMap.get(row.id) || [];
           const duplicate = duplicateKeys.has([row.dateKey, row.time.trim(), norm(row.message)].join("|"));
           const total = row.items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0);
-          const routeOptions = routes.filter(route => route.route_date === row.dateKey);
           const ready = validRows.some(v => v.id === row.id);
           return <details key={row.id} style={{ border: "1px solid #d8dee8", borderRadius: 12, padding: 12, background: ready ? "#f2fbf5" : "#fff" }}>
             <summary style={{ cursor: "pointer", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <b>#{index + 1} · {row.date || "Sin fecha"} {row.time}</b>
-              <span>{row.customerName || row.firstLine || "Pedido sin cliente"}</span>
-              <span style={{ marginLeft: "auto", fontWeight: 700 }}>{ready ? "Listo" : row.approved ? "Corregir datos" : "Pendiente de revisión"}</span>
+              <b>Venta #{index + 1} · {row.time || "Hora no indicada"}</b>
+              <span>{row.customerName || row.firstLine || "Cliente por identificar"}</span>
+              <span style={{ marginLeft: "auto", fontWeight: 700 }}>{ready ? "Lista para registrar" : row.approved ? "Completar datos" : "Sin preparar"}</span>
               {matches.length > 0 && <span className="pricing-state">Posible coincidencia: {matches.length}</span>}
               {duplicate && <span className="pricing-state">Duplicado en CSV</span>}
             </summary>
@@ -300,15 +340,9 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
               <label>Dirección exacta<input value={row.address} onChange={e => update(row.id, { address: e.target.value })} placeholder="Escribe la dirección del pedido" /></label>
               <label>Fecha original<input type="date" value={row.dateKey} onChange={e => update(row.id, { dateKey: e.target.value })} /></label>
               <label>Hora original<input type="time" value={row.time.slice(0, 5)} onChange={e => update(row.id, { time: e.target.value })} /></label>
-              <label>Clave de vuelta<input value={row.routeKey} onChange={e => update(row.id, { routeKey: e.target.value })} placeholder="Ej.: 2026-12-14-vuelta-1" /></label>
-              <label>Ruta cerrada existente<select value={row.routeId} onChange={e => update(row.id, { routeId: e.target.value, createRoute: false })}>
-                <option value="">— Elegir si existe —</option>{routeOptions.map(route => <option key={route.id} value={route.id}>{route.id.slice(0, 8)} · {route.status}</option>)}
-              </select></label>
+              <label>Ruta asignada<input value={row.routeId ? `Ruta existente · ${row.routeId.slice(0, 8)}` : "Ruta histórica de respaldo automática"} readOnly /></label>
             </div>
-            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
-              <input type="checkbox" checked={row.createRoute} onChange={e => update(row.id, { createRoute: e.target.checked, routeId: e.target.checked ? "" : row.routeId })} />
-              Crear una vuelta histórica nueva para esta fecha y clave (sin cierre de caja).
-            </label>
+            <p className="tiny-note" style={{ marginTop: 8 }}>Las ventas de esta fecha se agrupan en una sola ruta histórica de respaldo cuando no existe una ruta cerrada única. No se crea carga de camión ni cierre de caja.</p>
             {matches.length > 0 && <div className="alert" style={{ marginTop: 10 }}>Posible coincidencia con venta existente: {matches.map(s => `${s.customer_name || "Cliente"} · ${s.address || "Sin dirección"}`).join(" | ")}. Comprueba si ya fue registrada; no se descarta automáticamente.</div>}
             {row.review && <p className="tiny-note" style={{ marginTop: 8 }}>Observación del conciliador: {row.review}</p>}
             <div style={{ marginTop: 14 }}>
@@ -334,9 +368,12 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
             <details style={{ marginTop: 10 }}><summary style={{ cursor: "pointer" }}>Ver mensaje original de WhatsApp</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{row.message}</pre><p className="tiny-note">Fuente original: {row.source}</p></details>
             <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, fontWeight: 700 }}>
               <input type="checkbox" checked={row.approved} onChange={e => update(row.id, { approved: e.target.checked })} disabled={busy} />
-              Revisé este pedido y confirmé todos sus datos antes de registrarlo.
+              Incluir esta venta en el lote de importación.
             </label>
           </details>;
+        })}
+            </div>
+          </section>;
         })}
       </div>
     </>}
