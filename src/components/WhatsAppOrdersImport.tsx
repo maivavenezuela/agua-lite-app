@@ -80,7 +80,7 @@ function detectPayment(message: string, total: number) {
   if (credit) return { paymentAmount: "0", paymentMethod: "" as const, notes: "Venta a crédito; queda pendiente de cobro." };
   const received = amounts.length ? amounts[amounts.length - 1] : total;
   return {
-    paymentAmount: String(Math.min(received, total)),
+    paymentAmount: String(received),
     paymentMethod: transfer ? "bank_transfer" as const : "cash" as const,
     notes: transfer ? "Transferencia indicada en el mensaje; pendiente de confirmación." : "",
   };
