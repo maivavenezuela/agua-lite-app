@@ -96,6 +96,17 @@ const ICE_ALIASES: Record<string, string[]> = {
 function detectProducts(message: string, products: Product[]): ItemDraft[] {
   const catalog = new Map(products.map(product => [product.sku.toUpperCase(), product]));
   const totals = new Map<string, { sku: string; quantity: number; price: string }>();
+  const isDomicilio = /\bdomicilio\b|\ba domicilio\b/i.test(message);
+  const officialDefaultPrice = (sku: string) => {
+    if (sku === "AG-REC-20") return isDomicilio ? "2500" : "900";
+    if (sku === "AG-REC-10") return "1500";
+    if (sku === "AG-DES-10") return "1400";
+    if (sku === "AG-DES-05") return "900";
+    if (sku === "ENV-20") return "2500";
+    if (sku === "HI-GOU-01" || sku === "HI-TRA-01") return "400";
+    if (sku === "HI-TRA-02") return "700";
+    return "";
+  };
   const waterSku = (size: string, price?: string, explicitRefill = false) => {
     if (size === "20") return "AG-REC-20";
     if (size === "10" && explicitRefill) return "AG-REC-10";
@@ -103,7 +114,7 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
   };
   const add = (sku: string, quantity: number, price?: string) => {
     if (!catalog.has(sku) || !Number.isInteger(quantity) || quantity <= 0) return;
-    const normalized = price ? String(Number(price.replace(/\./g, ""))) : "";
+    const normalized = price ? String(Number(price.replace(/\./g, ""))) : officialDefaultPrice(sku);
     const key = `${sku}|${normalized}`;
     const current = totals.get(key);
     totals.set(key, current ? { ...current, quantity: current.quantity + quantity } : { sku, quantity, price: normalized });
