@@ -38,7 +38,8 @@ export type WhatsAppImportResult = {
     route_created?: boolean;
   }>;
   atomic: true;
-  inventory_and_payments_recorded: true;
+  inventory_recorded: false;
+  payments_recorded: true;
 };
 
 /**
@@ -66,7 +67,7 @@ export async function whatsappOrderIdempotencyKey(order: {
 
 /**
  * The database function is the only writer. It enforces admin authorization,
- * route mapping, stock checks, transaction atomicity, ledger writes and
+ * route mapping, transaction atomicity, ledger writes and
  * idempotency. A failed batch rolls back in full.
  */
 export async function importWhatsAppHistoricalOrders(input: {
@@ -95,6 +96,9 @@ export async function importWhatsAppHistoricalOrders(input: {
       order.items.length === 0
     ) {
       throw new Error("Cada pedido debe tener ruta, fecha, hora, cliente, dirección y productos.");
+    }
+    if (new Set(order.items.map(i => i.product_id)).size !== order.items.length) {
+      throw new Error("Producto repetido en el pedido de " + order.customer_name);
     }
     if (
       order.items.some(

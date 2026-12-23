@@ -94,7 +94,7 @@ export default function RouteSalesManagement(){
  }
  if(loading)return <section className="panel"><div className="empty-state">Cargando historial de ventas de ruta…</div></section>;
  return <div className="stack-column route-sales-admin">
-  <WhatsAppOrdersImport sales={sales} products={products as Array<{id:string;name:string;sku:string}>}/>
+  <WhatsAppOrdersImport sales={sales} products={products as Array<{id:string;name:string;sku:string}>} onImported={load}/>
   {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
   <div className="kpi-grid">
    <article className="kpi"><span>Ventas directas</span><strong>{money(totals.sales)}</strong><small>{sales.length} registros en rutas</small></article>
