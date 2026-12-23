@@ -18,6 +18,7 @@ type ImportRow = {
   createRoute: boolean; items: ItemDraft[]; paymentAmount: string;
   paymentMethod: "" | "cash" | "bank_transfer"; paymentReference: string;
   loaned: string; returned: string; notes: string; approved: boolean;
+  autoReady?: boolean; skipReason?: string;
 };
 
 const TRUCK_ID = "456dbbd5-be77-431d-9810-fc30d4f8de8e";
@@ -43,7 +44,13 @@ function norm(v: string) {
 }
 function dateKey(v: string) {
   const m = v.trim().match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
-  if (m) return (m[3].length === 2 ? Number("20" + m[3]) : Number(m[3])) + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  if (m) {
+    const year = m[3].length === 2 ? Number("20" + m[3]) : Number(m[3]);
+    const month = Number(m[2]); const day = Number(m[1]);
+    const candidate = new Date(Date.UTC(year, month - 1, day));
+    if (candidate.getUTCFullYear() !== year || candidate.getUTCMonth() !== month - 1 || candidate.getUTCDate() !== day) return "";
+    return `${year}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  }
   const iso = v.trim().match(/^(\d{4}-\d{2}-\d{2})/); return iso ? iso[1] : "";
 }
 const ignored = new Set(["minim", "minimarket", "mayorista", "cliente", "domicilio", "local", "tienda", "paisas"]);
@@ -71,18 +78,14 @@ function extractCustomerAndAddress(message: string) {
 }
 function detectPayment(message: string, total: number) {
   const text = norm(message);
-  const lines = message.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-    .filter(line => !/^\[Apoyo de detección/i.test(line));
-  const amounts = lines.filter(line => /^\$?\s*\d{3,9}(?:[.,]\d{1,2})?\s*$/.test(line))
-    .map(line => Number(line.replace(/[^\d]/g, "")));
   const credit = /\bcredito\b|\ba credito\b/.test(text);
   const transfer = /\btransferencia\b|\btransfer\b|\btransfiere\b|\btranfiere\b|\btransfirio\b/.test(text);
   if (credit) return { paymentAmount: "0", paymentMethod: "" as const, notes: "Venta a crédito; queda pendiente de cobro." };
-  const received = amounts.length ? amounts[amounts.length - 1] : total;
+  if (!transfer) return { paymentAmount: String(total), paymentMethod: "cash" as const, notes: "Efectivo; el mensaje no indica otro método de pago." };
   return {
-    paymentAmount: String(received),
-    paymentMethod: transfer ? "bank_transfer" as const : "cash" as const,
-    notes: transfer ? "Transferencia indicada en el mensaje; pendiente de confirmación." : "",
+    paymentAmount: String(total),
+    paymentMethod: "bank_transfer" as const,
+    notes: "Transferencia indicada en el mensaje; pendiente de confirmación.",
   };
 }
 const ICE_ALIASES: Record<string, string[]> = {
@@ -92,38 +95,61 @@ const ICE_ALIASES: Record<string, string[]> = {
 };
 function detectProducts(message: string, products: Product[]): ItemDraft[] {
   const catalog = new Map(products.map(product => [product.sku.toUpperCase(), product]));
-  const totals = new Map<string, number>();
-  const prices = new Map<string, string | null>();
+  const totals = new Map<string, { sku: string; quantity: number; price: string }>();
+  const waterSku = (size: string, price?: string, explicitRefill = false) => {
+    if (size === "20") return "AG-REC-20";
+    if (size === "10" && explicitRefill) return "AG-REC-10";
+    return size === "10" ? "AG-DES-10" : "AG-DES-05";
+  };
   const add = (sku: string, quantity: number, price?: string) => {
     if (!catalog.has(sku) || !Number.isInteger(quantity) || quantity <= 0) return;
-    totals.set(sku, (totals.get(sku) || 0) + quantity);
-    if (price) {
-      if (!prices.has(sku)) prices.set(sku, price);
-      else if (prices.get(sku) !== price) prices.set(sku, null);
-    }
+    const normalized = price ? String(Number(price.replace(/\./g, ""))) : "";
+    const key = `${sku}|${normalized}`;
+    const current = totals.get(key);
+    totals.set(key, current ? { ...current, quantity: current.quantity + quantity } : { sku, quantity, price: normalized });
   };
-  const lines = message.split(/\r?\n/).map(norm).filter(Boolean)
+  const lines = message.split(/\r?\n/).map(line => line.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9+ x.]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean)
     .filter(line => !line.startsWith("apoyo de deteccion derivado"));
   for (const line of lines) {
-    // Formato real: "2 Lts20 900", "2 Lts20x900", "5 Lts 20 x1100".
-    const reversed = line.match(/^(\d{1,3})\s*(?:de\s*)?(?:lts?\s*)?(20|10|5)\s*(?:lts?|l|litros?)?\s*(?:x\s*)?(\d{3,7})?$/);
+    // Formatos reales: "2 Lts20 900", "5x950 de 20lt", "12 rec de 20lt".
+    const reversed = line.match(/^(\d{1,3})\s*(rec(?:arga)?)?\s*(?:de\s*)?(?:lts?\s*)?(20|10|5)\s*(?:lts?|l|litros?)?\s*(?:x|a)?\s*(\d{3,7})?$/);
     if (reversed) {
-      const size = reversed[2];
-      add(size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05", Number(reversed[1]), reversed[3]);
+      add(waterSku(reversed[3], reversed[4], Boolean(reversed[2])), Number(reversed[1]), reversed[4]);
       continue;
     }
-    const compact = line.match(/^(\d{1,3})x(20|10|5)\s*(?:lts?|l|litros?)$/);
+    const compact = line.match(/^(\d{1,3})x(\d{3,7})\s*(?:de\s*)?(20|10|5)\s*(?:lts?|l|litros?)$/);
     if (compact) {
-      const size = compact[2];
-      add(size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05", Number(compact[1]));
+      add(waterSku(compact[3], compact[2]), Number(compact[1]), compact[2]);
       continue;
     }
-    const standard = line.match(/^(\d{1,3})\s*(?:de\s*)?(20|10|5)\s*(?:lts?|l|litros?)$/);
+    const standard = line.match(/^(\d{1,3})\s*(?:de\s*)?(20|10|5)\s*(?:lts?|l|litros?)\s*(?:desechables?)?$/);
     if (standard) {
-      const size = standard[2];
-      add(size === "20" ? "AG-REC-20" : size === "10" ? "AG-DES-10" : "AG-DES-05", Number(standard[1]));
+      add(waterSku(standard[2]), Number(standard[1]));
       continue;
     }
+    const complete = line.match(/^(\d{1,3})\s+complet[oa]\s+(\d{3,7})(?:\+(\d{3,7}))?/);
+    if (complete) {
+      const firstPrice = Number(complete[2].replace(/\./g, ""));
+      const secondPrice = complete[3] ? Number(complete[3].replace(/\./g, "")) : null;
+      if (secondPrice !== null && catalog.has("ENV-20")) {
+        add("ENV-20", Number(complete[1]), String(Math.max(firstPrice, secondPrice)));
+        add("AG-REC-20", Number(complete[1]), String(Math.min(firstPrice, secondPrice)));
+      } else {
+        add("AG-REC-20", Number(complete[1]), String(firstPrice));
+      }
+      continue;
+    }
+    const bottle = line.match(/^(\d{1,3})\s+bid[oó]n\s*(?:de\s*)?20\s*(?:lt|lts?|litros?)?\s*(?:x\s*)?(\d{3,7})?/);
+    if (bottle) { add("AG-REC-20", Number(bottle[1]), bottle[2]); continue; }
+    const ice = line.match(/^(\d{1,3})\s*(?:kilos?|kg)\s*(?:de\s*)?hielo(?:\s+(gourmet|premium|cubo|tradicional))?\s*(?:x\s*)?(\d{3,7})?/);
+    if (ice) {
+      const sku = /gourmet|premium/i.test(ice[2] || "") ? "HI-GOU-01" : /cubo|tradicional/i.test(ice[2] || "") ? "HI-TRA-01" : "HI-TRA-01";
+      add(sku, Number(ice[1]), ice[3]);
+      continue;
+    }
+    const bags = line.match(/^(\d{1,3})\s+(?:hielo\s+)?(?:bolsas?\s+de\s+)?2\s*kilo(?:s)?\s*(\d{3,7})?/);
+    if (bags) { add("HI-TRA-02", Number(bags[1]), bags[2]); continue; }
     const iceMatches = Object.entries(ICE_ALIASES)
       .flatMap(([sku, aliases]) => aliases.map(alias => ({ sku, alias })))
       .filter(entry => catalog.has(entry.sku))
@@ -145,11 +171,85 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
       }
     }
   }
-  return Array.from(totals, ([sku, quantity]) => ({
+  return Array.from(totals.values(), ({ sku, quantity, price }) => ({
     product_id: catalog.get(sku)!.id,
     quantity: String(quantity),
-    unit_price: prices.get(sku) || "",
+    unit_price: price,
   }));
+}
+
+type WhatsAppBlock = { date: string; time: string; source: string; message: string };
+
+function normalizeWhatsAppTime(value: string) {
+  const match = value.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (!match) return value.trim();
+  let hour = Number(match[1]);
+  if (match[4].toUpperCase() === "PM" && hour !== 12) hour += 12;
+  if (match[4].toUpperCase() === "AM" && hour === 12) hour = 0;
+  return `${String(hour).padStart(2, "0")}:${match[2]}:${match[3] || "00"}`;
+}
+
+function parseWhatsAppText(input: string): WhatsAppBlock[] {
+  const normalized = input.replace(/\r/g, "").replace(/[\uFFFD]/g, "");
+  const marker = /(?=\[\d{1,2}\/\d{1,2}\/\d{2,4},\s*[^\]]+\]\s*[^:]+:)/g;
+  const chunks = normalized.split(marker).map(v => v.trim()).filter(Boolean);
+  return chunks.flatMap(chunk => {
+    const match = chunk.match(/^\[(\d{1,2}\/\d{1,2}\/\d{2,4}),\s*([^\]]+)\]\s*([^:]+):\s*([\s\S]*)$/);
+    if (!match) return [];
+    const parsedDate = dateKey(match[1]);
+    if (!parsedDate) return [];
+    return [{ date: parsedDate, time: normalizeWhatsAppTime(match[2]), source: match[3].trim(), message: match[4].trim() }];
+  });
+}
+
+function isOperationalContext(message: string) {
+  const text = norm(message);
+  return /^(gasolina|salimos|hoy |ahora si |2da vuelta|121 rec|127 rec|174 lts 20|30 kg hielo)/.test(text)
+    || (/km/.test(text) && !/lts|litros|hielo/.test(text));
+}
+
+function parseImportedText(input: string, products: Product[], routes: Route[]): ImportRow[] {
+  const blocks = parseWhatsAppText(input);
+  const rows: ImportRow[] = [];
+  for (const [index, block] of blocks.entries()) {
+    if (isOperationalContext(block.message)) continue;
+    const lines = block.message.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+      .filter(line => !/^<This message was edited>$/i.test(line));
+    if (!lines.length) continue;
+    const items = detectProducts(block.message, products);
+    const hasProductSignal = /\b(?:lts?|litros?|lt|rec(?:arga)?|hielo|kilos?|kg|complet[oa])\b|x\s*\d{3,7}/i.test(block.message);
+    if (!items.length && !hasProductSignal) continue;
+    const parsedItems = items.length ? items : [blankItem()];
+    const numberLines = lines.filter(line => /^\$?\s*\d{3,9}(?:[.,]\d{1,2})?\s*$/.test(line));
+    const writtenTotal = numberLines.length ? Number(numberLines[numberLines.length - 1].replace(/[^\d]/g, "")) : null;
+    const knownTotal = parsedItems.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price || 0), 0);
+    const missing = parsedItems.filter(item => !item.unit_price);
+    if (writtenTotal && missing.length === 1) {
+      const difference = writtenTotal - knownTotal;
+      const inferred = difference / Number(missing[0].quantity);
+      if (Number.isInteger(inferred) && inferred >= 0) missing[0].unit_price = String(inferred);
+    }
+    const identityLines = lines.filter(line => !detectProducts(line, products).length && !numberLines.includes(line) && !/credito|transfer|tranfi|emprest|devolv|pendiente|total/i.test(norm(line)));
+    const customerName = identityLines[0] || block.source;
+    const address = identityLines[1] || identityLines[0] || "";
+    const total = parsedItems.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price || 0), 0);
+    const payment = detectPayment(block.message, total);
+    const homeDelivery = items.some(item => products.some(product => product.id === item.product_id && product.sku === "AG-REC-20") && Number(item.unit_price) === 2500);
+    const completeNotes = /complet[oa].*\d+\s*\+\s*\d+/i.test(block.message)
+      ? "Venta de minimarket: botellón nuevo de 20 litros más recarga de 20 litros."
+      : "";
+    const paymentNotes = [payment.notes, homeDelivery ? "Recarga de 20 litros a $2.500 marcada como domicilio." : "", completeNotes].filter(Boolean).join(" ");
+    const matchingRoutes = routes.filter(route => route.route_date === block.date && route.driver_id === DRIVER_ID);
+    const routeId = matchingRoutes.length === 1 ? matchingRoutes[0].id : "";
+    const skipReason = !address ? "Falta dirección" : !items.length ? "Producto o tamaño no identificado" : items.some(item => !item.unit_price) ? "Falta precio" : total <= 0 ? "Total no calculable" : "";
+    rows.push({ id: index, date: block.date, dateKey: block.date, time: block.time, source: block.source,
+      classification: "posible pedido", firstLine: identityLines[0] || "", message: block.message, review: "",
+      customerName, address, routeKey: `${block.date}-vuelta-auto`, routeId, createRoute: !routeId,
+      items: parsedItems, paymentAmount: payment.paymentAmount, paymentMethod: payment.paymentMethod, paymentReference: "",
+      loaned: "0", returned: "0", notes: paymentNotes, approved: !skipReason, autoReady: !skipReason,
+      skipReason });
+  }
+  return rows;
 }
 function patchRow(rows: ImportRow[], id: number, patch: Partial<ImportRow>) {
   return rows.map(row => row.id === id ? { ...row, ...patch } : row);
@@ -178,7 +278,16 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
     const file = event.target.files?.[0]; if (!file) return;
     setError(""); setNotice(""); setResult(null);
     try {
-      const parsed = parseCsv((await file.text()).replace(/^\uFEFF/, ""));
+      const content = (await file.text()).replace(/^\uFEFF/, "");
+      if (/\.txt$/i.test(file.name) || /^\s*\[\d{1,2}\/\d{1,2}\/\d{2,4},/m.test(content)) {
+        const data = parseImportedText(content, products, routes);
+        if (!data.length) throw new Error("No encontré pedidos reconocibles en esta conversación.");
+        setRows(data); setFileName(file.name);
+        const ready = data.filter(row => row.autoReady).length;
+        setNotice(`Conversación leída: ${ready} pedidos listos para importar automáticamente. ${data.length - ready} quedaron separados por datos faltantes.`);
+        return;
+      }
+      const parsed = parseCsv(content);
       if (parsed.length < 2) throw new Error("El archivo no contiene filas para revisar.");
       const h = parsed[0].map(norm);
       const ix = (names: string[]) => h.findIndex(v => names.some(n => v.includes(n)));
@@ -211,7 +320,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
       if (!data.length) throw new Error("No encontré filas clasificadas como posibles pedidos.");
       setRows(data); setFileName(file.name);
       const detected = data.filter(row => row.items.some(item => item.product_id)).length;
-      setNotice(`CSV cargado: ${detected} ventas tienen productos, cantidades y precios detectados. Cliente = primera línea; dirección = segunda línea. Si no indica pago, se toma efectivo; transferencia queda pendiente de confirmar y crédito queda por cobrar.`);
+      setNotice(`CSV cargado: ${detected} ventas tienen productos detectados. Las filas completas se preparan automáticamente y las incompletas quedan separadas.`);
     } catch (e) {
       setRows([]); setFileName(""); setError(e instanceof Error ? e.message : "No se pudo leer el archivo.");
     } finally { event.target.value = ""; }
@@ -231,11 +340,10 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
     rows.forEach(row => { const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|"); counts.set(key, (counts.get(key) || 0) + 1); });
     return new Set(Array.from(counts).filter(([, count]) => count > 1).map(([key]) => key));
   }, [rows]);
-  const approvedCount = rows.filter(r => r.approved).length;
   const validRows = rows.filter(row => {
     const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|");
     const time = row.time.trim();
-    return row.approved && !duplicateKeys.has(key) && /^\d{4}-\d{2}-\d{2}$/.test(row.dateKey)
+    return row.autoReady !== false && row.approved && !duplicateKeys.has(key) && /^\d{4}-\d{2}-\d{2}$/.test(row.dateKey)
       && /^\d{1,2}:\d{2}(:\d{2})?$/.test(time) && row.customerName.trim() && row.address.trim()
       && row.routeKey.trim() && (row.routeId || row.createRoute)
       && row.items.length > 0 && row.items.every(item => item.product_id && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0 && item.unit_price.trim() !== "" && Number.isInteger(Number(item.unit_price)) && Number(item.unit_price) >= 0)
@@ -243,14 +351,12 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
       && (Number(row.paymentAmount || 0) === 0 || (Number(row.paymentAmount) > 0 && !!row.paymentMethod && Number(row.paymentAmount) <= row.items.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0)))
       && Number(row.loaned) >= 0 && Number(row.returned) >= 0;
   });
-  const invalidApproved = approvedCount - validRows.length;
-
   function update(id: number, patch: Partial<ImportRow>) { setRows(current => patchRow(current, id, patch)); }
   function prepareDate(date: string) {
     const group = rows.filter(row => row.dateKey === date);
     const eligible = new Set(group.filter(row => {
       const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|");
-      return row.items.some(item => item.product_id) && !duplicateKeys.has(key);
+      return row.items.some(item => item.product_id) && !duplicateKeys.has(key) && !row.skipReason;
     }).map(row => row.id));
     setRows(current => current.map(row => eligible.has(row.id) ? { ...row, approved: true } : row));
     const skipped = group.length - eligible.size;
@@ -259,7 +365,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
   function prepareAllDates() {
     const eligible = new Set(rows.filter(row => {
       const key = [row.dateKey, row.time.trim(), norm(row.message)].join("|");
-      return row.dateKey && row.items.some(item => item.product_id) && !duplicateKeys.has(key);
+      return row.dateKey && row.items.some(item => item.product_id) && !duplicateKeys.has(key) && !row.skipReason;
     }).map(row => row.id));
     setRows(current => current.map(row => eligible.has(row.id) ? { ...row, approved: true } : row));
     setNotice(`Lote preparado: ${eligible.size} ventas detectadas en ${dateGroups.length} fechas. Las filas incompletas seguirán bloqueadas hasta completar dirección y precios reales.`);
@@ -269,8 +375,6 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
   }
   async function runImport() {
     if (!validRows.length || busy) return;
-    const warning = `Vas a registrar ${validRows.length} ventas históricas en producción para CAM-01 / Alejandro. Se guardarán ventas, clientes, cargos y pagos; NO se consultará ni modificará inventario, existencias, cargas o movimientos de envases. Los lotes se procesan de 50 en 50. ¿Confirmas?`;
-    if (!window.confirm(warning)) return;
     setBusy(true); setError(""); setNotice(""); setProgress("Preparando importación…");
     let created = 0; let duplicates = 0;
     try {
@@ -297,7 +401,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
         created += response.created; duplicates += response.duplicates;
       }
       setResult({ created, duplicates }); setProgress("");
-      setNotice(`Importación completada: ${created} ventas nuevas y ${duplicates} ventas ya importadas sin duplicar registros. No se modificó inventario ni envases.`);
+      setNotice(`Importación automática completada: ${created} ventas nuevas y ${duplicates} ya existentes. Los mensajes incompletos siguen separados. No se modificó inventario ni envases.`);
       setRows(current => current.map(row => validRows.some(v => v.id === row.id) ? { ...row, approved: false } : row));
     } catch (e) {
       setError(`La importación se detuvo. ${created} ventas se habían confirmado en lotes anteriores; puedes volver a ejecutar con las mismas filas porque las claves idempotentes evitan duplicarlas. Detalle: ${e instanceof Error ? e.message : "Error desconocido"}`);
@@ -306,11 +410,11 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
   }
 
   return <section className="panel" style={{ marginBottom: 18 }}>
-    <div className="panel-heading"><div><h3>Importar ventas históricas de WhatsApp</h3><p>Organiza las ventas por fecha y prepara cada día en bloque para CAM-01 / Alejandro. Solo se registran al confirmar la importación.</p></div>
+    <div className="panel-heading"><div><h3>Importar pedidos de WhatsApp</h3><p>Sube la conversación completa. Agua Lite reconoce los mensajes desordenados y registra automáticamente los pedidos completos.</p></div>
       {rows.length > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setRows([]); setFileName(""); setResult(null); }}>Limpiar</button>}
     </div>
     <div className="form-stack">
-      <label>Subir CSV de la hoja “Mensajes”<input type="file" accept=".csv,text/csv" onChange={loadFile} disabled={busy} /></label>
+      <label>Subir conversación de WhatsApp o CSV<input type="file" accept=".txt,.csv,text/plain,text/csv" onChange={loadFile} disabled={busy} /></label>
       {fileName && <p className="tiny-note">Archivo: {fileName} · {rows.length} posibles ventas leídas</p>}
       {error && <div className="alert error">{error}</div>}
       {notice && <div className="alert">{notice}</div>}
@@ -322,13 +426,13 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
         <article className="kpi"><span>Ventas posibles</span><strong>{rows.length}</strong></article>
         <article className="kpi"><span>Días organizados</span><strong>{dateGroups.length}</strong></article>
         <article className="kpi"><span>Listos para importar</span><strong>{validRows.length}</strong></article>
-        <article className="kpi"><span>Requieren corrección</span><strong>{invalidApproved}</strong></article>
+        <article className="kpi"><span>Separados automáticamente</span><strong>{rows.filter(row => row.skipReason).length}</strong></article>
       </div>
       {duplicateKeys.size > 0 && <div className="alert error" style={{ marginTop: 12 }}>Hay mensajes repetidos dentro del CSV ({duplicateKeys.size} grupos). No se importarán hasta quitar la duplicación del archivo.</div>}
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 16 }}>
-        <button type="button" className="secondary-button" disabled={busy} onClick={prepareAllDates}>Preparar todas las fechas</button>
-        <button type="button" className="primary-button" disabled={busy || validRows.length === 0} onClick={runImport}>{busy ? "Registrando…" : `Registrar ${validRows.length} ventas preparadas`}</button>
-        <span className="tiny-note">Agrupadas por fecha · máximo 50 por transacción · CAM-01 · Alejandro · ruta histórica automática cuando falte</span>
+        <button type="button" className="secondary-button" disabled={busy} onClick={prepareAllDates}>Incluir pedidos completos</button>
+        <button type="button" className="primary-button" disabled={busy || validRows.length === 0} onClick={runImport}>{busy ? "Registrando…" : `Importar ${validRows.length} pedidos automáticamente`}</button>
+        <span className="tiny-note">Sin confirmación pedido por pedido · máximo 50 por transacción · CAM-01 · Alejandro</span>
       </div>
       <div style={{ display: "grid", gap: 16, marginTop: 16 }}>
         {dateGroups.map(([groupDate, groupRows]) => {
@@ -351,7 +455,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
             <summary style={{ cursor: "pointer", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <b>Venta #{index + 1} · {row.time || "Hora no indicada"}</b>
               <span>{row.customerName || row.firstLine || "Cliente por identificar"}</span>
-              <span style={{ marginLeft: "auto", fontWeight: 700 }}>{ready ? "Lista para registrar" : row.approved ? "Completar datos" : "Sin preparar"}</span>
+              <span style={{ marginLeft: "auto", fontWeight: 700 }}>{ready ? "Se importará automáticamente" : `Separado · ${row.skipReason || "revisar"}`}</span>
               {matches.length > 0 && <span className="pricing-state">Posible coincidencia: {matches.length}</span>}
               {duplicate && <span className="pricing-state">Duplicado en CSV</span>}
             </summary>
@@ -362,12 +466,12 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
               <label>Hora original<input type="time" value={row.time.slice(0, 5)} onChange={e => update(row.id, { time: e.target.value })} /></label>
               <label>Ruta asignada<input value={row.routeId ? `Ruta existente · ${row.routeId.slice(0, 8)}` : "Ruta histórica de respaldo automática"} readOnly /></label>
             </div>
-            <p className="tiny-note" style={{ marginTop: 8 }}>Las ventas de esta fecha se agrupan en una sola ruta histórica de respaldo cuando no existe una ruta cerrada única. No se crea carga de camión ni cierre de caja.</p>
+            <p className="tiny-note" style={{ marginTop: 8 }}>Los pedidos completos se agrupan en una ruta histórica automática cuando no existe una ruta cerrada única. No se crea carga de camión ni cierre de caja.</p>
             {matches.length > 0 && <div className="alert" style={{ marginTop: 10 }}>Posible coincidencia con venta existente: {matches.map(s => `${s.customer_name || "Cliente"} · ${s.address || "Sin dirección"}`).join(" | ")}. Comprueba si ya fue registrada; no se descarta automáticamente.</div>}
             {row.review && <p className="tiny-note" style={{ marginTop: 8 }}>Observación del conciliador: {row.review}</p>}
             <div style={{ marginTop: 14 }}>
               <b>Productos y precios</b>
-              {row.items.some(item => item.product_id) && <p className="tiny-note">Productos y cantidades sugeridos desde el mensaje original. Confirma que coincidan antes de importar; el precio histórico se completa aparte.</p>}
+              {row.items.some(item => item.product_id) && <p className="tiny-note">Productos, cantidades y precios reconocidos desde el mensaje original.</p>}
               {row.items.map((item, itemIndex) => <div key={itemIndex} style={{ display: "grid", gridTemplateColumns: "minmax(180px,2fr) minmax(80px,.6fr) minmax(110px,1fr) auto", gap: 8, alignItems: "end", marginTop: 8 }}>
                 <label>Producto<select value={item.product_id} onChange={e => updateItem(row.id, itemIndex, { product_id: e.target.value })}><option value="">Seleccionar producto</option>{products.map(product => <option key={product.id} value={product.id}>{product.sku} · {product.name}</option>)}</select></label>
                 <label>Cantidad<input type="number" min="1" step="1" value={item.quantity} onChange={e => updateItem(row.id, itemIndex, { quantity: e.target.value })} /></label>
@@ -378,17 +482,14 @@ export default function WhatsAppOrdersImport({ sales = [], products = [] }: { sa
               <p className="tiny-note">Total calculado: <b>{total.toLocaleString("es-CL")}</b></p>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginTop: 12 }}>
-              <label>Pago recibido<input type="number" min="0" step="1" value={row.paymentAmount} onChange={e => update(row.id, { paymentAmount: e.target.value })} placeholder="Importe recibido; si no se indica, total de la venta" /></label>
-              <label>Método de pago<select value={row.paymentMethod} onChange={e => update(row.id, { paymentMethod: e.target.value as ImportRow["paymentMethod"] })}><option value="">Crédito / pendiente de cobro</option><option value="cash">Efectivo (por defecto)</option><option value="bank_transfer">Transferencia (pendiente de confirmar)</option></select></label>
+              <label>Pago recibido<input type="number" min="0" step="1" value={row.paymentAmount} onChange={e => update(row.id, { paymentAmount: e.target.value })} placeholder="Solo si está indicado" /></label>
+              <label>Método de pago<select value={row.paymentMethod} onChange={e => update(row.id, { paymentMethod: e.target.value as ImportRow["paymentMethod"] })}><option value="">No indicado / crédito</option><option value="cash">Efectivo indicado</option><option value="bank_transfer">Transferencia indicada</option></select></label>
               <label>Referencia de transferencia<input value={row.paymentReference} onChange={e => update(row.id, { paymentReference: e.target.value })} /></label>
               <p className="tiny-note">El registro histórico no modifica existencias ni controla envases en esta etapa.</p>
               <label>Notas<input value={row.notes} onChange={e => update(row.id, { notes: e.target.value })} /></label>
             </div>
             <details style={{ marginTop: 10 }}><summary style={{ cursor: "pointer" }}>Ver mensaje original de WhatsApp</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{row.message}</pre><p className="tiny-note">Fuente original: {row.source}</p></details>
-            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, fontWeight: 700 }}>
-              <input type="checkbox" checked={row.approved} onChange={e => update(row.id, { approved: e.target.checked })} disabled={busy} />
-              Incluir esta venta en el lote de importación.
-            </label>
+            {row.skipReason && <div className="alert error" style={{ marginTop: 12 }}>Separado automáticamente: {row.skipReason}. Puedes completarlo aquí y usar «Incluir pedidos completos».</div>}
           </details>;
         })}
             </div>
