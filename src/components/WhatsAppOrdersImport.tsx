@@ -148,6 +148,12 @@ function detectProducts(message: string, products: Product[]): ItemDraft[] {
       add(sku, Number(ice[1]), ice[3]);
       continue;
     }
+    // "Kilo de hielo 400" significa una unidad de hielo tradicional de 1 kg.
+    const singleKiloIce = line.match(/^kilo\s*(?:de\s*)?hielo(?:\s+(tradicional|cubo))?\s*(?:x\s*)?(\d{3,7})?/);
+    if (singleKiloIce) {
+      add("HI-TRA-01", 1, singleKiloIce[2]);
+      continue;
+    }
     const bags = line.match(/^(\d{1,3})\s+(?:hielo\s+)?(?:bolsas?\s+de\s+)?2\s*kilo(?:s)?\s*(\d{3,7})?/);
     if (bags) { add("HI-TRA-02", Number(bags[1]), bags[2]); continue; }
     const iceMatches = Object.entries(ICE_ALIASES)
