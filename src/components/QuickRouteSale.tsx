@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatCLP } from "@/lib/region";
 
 type Row = Record<string, any>;
+type Location = {customer_id:string; name:string; address:string; commune:string|null};
 type SaleLine = { product_id: string; quantity: string; unit_price: string };
 const supabase = createClient();
 const money = formatCLP;
@@ -27,6 +28,26 @@ export default function QuickRouteSale({ routeId, truckCode, truckStock, onSaved
   const [notice,setNotice]=useState("");
   const [customerName,setCustomerName]=useState("");
   const [address,setAddress]=useState("");
+  const [selected,setSelected]=useState<Location|null>(null);
+  const [query,setQuery]=useState("");
+  const [matches,setMatches]=useState<Location[]>([]);
+  const [hint,setHint]=useState("");
+  function search(value:string){
+    setMatches([]);
+    setQuery(value);
+    setHint(value.trim().length>=2 ? "Buscando…" : "");
+  }
+  useEffect(()=>{
+    if(query.trim().length<2)return;
+    let active=true;
+    const timer=setTimeout(async()=>{
+      const result=await supabase.rpc("al_driver_locations",{p_route_id:routeId,p_query:query.trim()});
+      if(!active)return;
+      setMatches(result.data || []);
+      setHint(result.error?"No se pudo buscar. Puedes ingresar los datos manualmente.":result.data?.length?"":"Sin coincidencias. Puedes ingresar una dirección nueva.");
+    },250);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[query,routeId]);
   const [lines,setLines]=useState<SaleLine[]>([{product_id:"",quantity:"1",unit_price:""}]);
   const [loaned,setLoaned]=useState("0");
   const [returned,setReturned]=useState("0");
@@ -49,13 +70,14 @@ export default function QuickRouteSale({ routeId, truckCode, truckStock, onSaved
       if(new Set(productIds).size!==productIds.length)throw new Error("No repitas el mismo producto en dos líneas; combina las cantidades.");
       if(amount>total)throw new Error("El pago no puede superar el total.");
       const {data,error:e}=await supabase.rpc("al_create_route_sale",{
-        p_route_id:routeId,p_customer_id:null,p_customer_name:customerName.trim(),p_address:address.trim(),
+        p_route_id:routeId,p_customer_id:selected?.customer_id??null,p_customer_name:customerName.trim(),p_address:address.trim(),
         p_items:valid.map(l=>({product_id:l.product_id,quantity:Number(l.quantity),unit_price:Number(l.unit_price)})),
         p_loaned_containers:Number(loaned||0),p_returned_containers:Number(returned||0),
         p_payment_amount:amount,p_payment_method:paymentMethod,p_payment_reference:reference.trim()||null,
         p_notes:notes.trim()||null,p_idempotency_key:crypto.randomUUID()
       });
       if(e)throw e;
+      setSelected(null);search("");
       setNotice(data?.payment_status==="pending_confirmation"?"Venta guardada. La transferencia quedó pendiente de confirmación administrativa.":data?.payment_status==="credit"?"Venta guardada como crédito pendiente.":"Venta guardada y cobro en efectivo registrado.");
       setCustomerName("");setAddress("");setLines([{product_id:"",quantity:"1",unit_price:""}]);setLoaned("0");setReturned("0");setPaymentAmount("");setReference("");setNotes("");
       await onSaved();
@@ -69,9 +91,24 @@ export default function QuickRouteSale({ routeId, truckCode, truckStock, onSaved
     <form className="driver-form" onSubmit={submit}>
       <p className="driver-hint">No necesitas crear un pedido previo. Selecciona un producto con existencias en {truckCode}; el inventario se valida nuevamente al guardar.</p>
       <div className="quick-sale-two">
-        <label className="driver-label">Nombre del minimarket / cliente<input required value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder="MiniM Calipso"/></label>
-        <label className="driver-label">Dirección<input required value={address} onChange={e=>setAddress(e.target.value)} placeholder="Calle y número, comuna"/></label>
+        <label className="driver-label">🔍 Buscar cliente o dirección
+          <input required autoComplete="off" value={customerName} disabled={busy}
+            onChange={e=>{if(selected)setAddress("");setSelected(null);setCustomerName(e.target.value);search(e.target.value);}}
+            onKeyDown={e=>{if(e.key==="Escape")search("");if(e.key==="Enter"&&query)e.preventDefault();}}
+            placeholder="Ej. Los Paisas o San Diego"/>
+        </label>
+        <label className="driver-label">Dirección<input required disabled={busy} value={address} onChange={e=>{setSelected(null);search("");setAddress(e.target.value);}} placeholder="Calle y número, comuna"/></label>
       </div>
+      {hint&&<p role="status" className="driver-hint">{hint}</p>}
+      {matches.length>0&&<div className="driver-stop-list" style={{maxHeight:300,overflowY:"auto"}} aria-label="Ubicaciones registradas">
+        {matches.map((m,i)=><button type="button" disabled={busy} className="driver-stop" key={m.customer_id+i}
+          onClick={()=>{setCustomerName(m.name);setAddress(m.address);setSelected(m);search("");}}>
+          <span className="driver-stop-main"><b>{m.name}</b><small>{[m.address,m.commune].filter(Boolean).join(", ")}</small></span>
+          <span>Elegir</span>
+        </button>)}
+        <button type="button" className="secondary-button" onClick={()=>search("")}>Continuar manualmente</button>
+      </div>}
+      {selected&&<p className="driver-hint" role="status">Cliente vinculado · {selected.address} {selected.commune}</p>}
       <h3>Productos y precios</h3>
       {lines.map((line,index)=><div className="quick-sale-line" key={index}>
         <label className="driver-label">Producto<select required value={line.product_id} onChange={e=>setLine(index,{product_id:e.target.value})}><option value="">Seleccionar producto</option>{products.map(p=><option key={p.product_id} value={p.product_id} disabled={Number(p.quantity)<=0}>{p.product_name} · {Number(p.quantity)>0 ? "Disponible: " + p.quantity : "Sin existencias"}</option>)}</select></label>
