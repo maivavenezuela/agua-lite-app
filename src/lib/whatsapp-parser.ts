@@ -55,8 +55,12 @@ function parseLine(raw: string): Line[] {
   const water = (size: string, refill: boolean) =>
     size === "20" ? "AG-REC-20" : size === "5" ? "AG-DES-05" : refill ? "AG-REC-10" : "AG-DES-10";
   // Require a unit. A bare total such as 35850 is never a product.
-  const liters = line.match(/^(\d{1,3})\s*(rec(?:arga)?)?\s*(?:de\s*)?(?:l(?:ts?|itros?)?\s*(20|10|5)|(20|10|5)\s*l(?:ts?|itros?)?)\s*(retornables?|desechables?)?\s*(?:x|a)?\s*(\d{3,7})?$/);
+  const liters = line.match(/^(\d{1,3})\s*(rec(?:arga)?)?\s*(?:de\s*)?(?:l(?:ts?|itros?)?\s*(20|10|5)|(20|10|5)\s*l(?:ts?|itros?)?)\s*(ret(?:ornables?)?|desechables?)?\s*(?:x|a)?\s*(\d{3,7})?$/);
   if (liters) return [item(water(liters[3] || liters[4], !!liters[2] || !!liters[5]?.startsWith("ret")), liters[1], liters[6])];
+  const shorthand = line.match(/^(\d{1,3})\s*x\s*(900|950|1000|1400|1500|2000|2500)$/);
+  if (shorthand) return [item(["1400","1500"].includes(shorthand[2]) ? "AG-DES-10" : "AG-REC-20", shorthand[1], shorthand[2])];
+  const kilos = line.match(/^(\d{1,3})\s*(?:kg|kilos?)\s*x\s*400$/);
+  if (kilos) return [item("HI-TRA-01",kilos[1],"400")];
   const compact = line.match(/^(\d{1,3})\s*x\s*(\d{3,7})\s*(?:de\s*)?(20|10|5)\s*l(?:ts?|itros?)?$/);
   if (compact) return [item(water(compact[3], false), compact[1], compact[2])];
   const complete = line.match(/^(\d{1,3})\s+complet[oa]s?(?:\s+(\d{3,7})(?:\s*\+\s*(\d{3,7}))?)?$/);
@@ -142,7 +146,7 @@ export function parseWhatsAppText(input: string): WhatsAppBlock[] {
 
 function isOperationalContext(message: string) {
   const text = norm(message);
-  return /^(gasolina|salimos|hoy |ahora si |2da vuelta|121 rec|127 rec|174 lts 20|30 kg hielo)/.test(text)
+  return /^(gasolina|salimos|slaimos|hoy |ahora si |2da vuelta|121 rec|127 rec|174 lts 20|30 kg hielo)/.test(text)
     || (/km/.test(text) && !/lts|litros|hielo/.test(text));
 }
 
@@ -180,8 +184,20 @@ export function parseOrder(block: WhatsAppBlock, products: Product[], routes: Ro
     if (!parsed.length && !/^(?:credito|crdito|transfer|paga |efectivo|total |nos |regreso )/.test(normalized)) identity.push(line);
   }
 
-  const customerName = identity[0] || "";
-  const address = identity.slice(1).join(" ");
+  let customerName = identity[0] || "";
+  let address = identity.slice(1).join(" ");
+  if (!address && customerName) {
+    const branch = customerName.match(/^(paisas?|24\s*(?:siete|\/7)|a7|pini cone)\s+(.+)$/i);
+    const reversed = customerName.match(/^(\d+)\s+(san isidro|santa rosa|victoria|carmen)$/i);
+    if (branch && /^(san diego|santo domingo(?: alameda)?|carmen|curico|portugal|san isidro|santa rosa|amunategui)(?: \d+)?$/.test(norm(branch[2]))) {
+      customerName = branch[1];
+      address = branch[2];
+    } else if (reversed || /^(victoria|san isidro|santa rosa|san ignacio de loyola|carmen|linco) \d+(?: (?:casa|dp|dep|depto) \w+)?$/.test(norm(customerName))) {
+      address = reversed ? reversed[2]+" "+reversed[1] : customerName;
+      customerName = "Cliente "+address;
+    }
+  }
+  if (/\b(?:arriendos?|arrendad[oa]s?)\b/.test(norm(message))) unresolved = "Arriendo de envases: verificar producto y cobro";
   const home = /\b(?:a\s*)?domicilio\b/.test(norm(message));
   // Mixed minimarket orders can repeat the 20 L label on a disposable 10 L line.
   if (parsed.some(i => i.sku === "AG-REC-20" && [900,950,1000].includes(i.price ?? 0)) && !home) {
@@ -266,7 +282,24 @@ export function decodeConversation(buffer: ArrayBuffer) {
   catch { return new TextDecoder("windows-1252").decode(buffer); }
 }
 
-export function mergeChats(files: {name:string; text:string}[], products:Product[], routes:Route[]) {
+export function completeFromHistory(row:ImportRow, sales:Sale[]) {
+  const name = norm(row.customerName);
+  if (!name || /^(domicilio|cliente|muchacha|minim|restaurante|casa|local)\b/.test(name)) return row;
+  if (row.address) return row;
+  const matches = new Map<string,string>();
+  for (const sale of sales) {
+    if (norm(sale.customer_name || "") !== name || !sale.address?.trim()) continue;
+    const key = norm(sale.address);
+    if (key && key !== name && !/^(domicilio|sin direccion|a domicilio)$/.test(key)) matches.set(key,sale.address);
+  }
+  if (matches.size === 1) {
+    row.address = Array.from(matches.values())[0];
+    row.notes += " Dirección tomada del historial de ventas.";
+  }
+  return row;
+}
+
+export function mergeChats(files: {name:string; text:string}[], products:Product[], routes:Route[], sales:Sale[] = []) {
   const rows: ImportRow[] = [], expenses:string[] = [], review:string[] = [];
   const seen = new Set<string>();
   for (const file of files) {
@@ -284,7 +317,7 @@ export function mergeChats(files: {name:string; text:string}[], products:Product
         continue;
       }
       const [order] = parseImportedText(text,products,routes);
-      if (order) rows.push({...order,id:rows.length});
+      if (order) rows.push(completeFromHistory({...order,id:rows.length},sales));
       else review.push("Mensaje sin venta identificada\n" + text);
     }
   }

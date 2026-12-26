@@ -70,3 +70,26 @@ test("une conversaciones, conserva una copia y separa gastos y mensajes sin vent
   assert.equal(merged.review.length,2);
   assert.match(merged.review[0],/Copia omitida/);
 });
+
+test("abreviaturas de diciembre y límites del reconocimiento", () => {
+  for (const [line,sku,qty,price] of [
+    ["6 Lts 10 ret x850","AG-REC-10",6,850],["10kg x400","HI-TRA-01",10,400],
+    ["10x1000","AG-REC-20",10,1000],["1x2000","AG-REC-20",1,2000],
+    ["4x2500","AG-REC-20",4,2500],["2x2500","AG-REC-20",2,2500],
+    ["3x1500","AG-DES-10",3,1500]
+  ]) assert.deepEqual(lines(parse(line)),[[sku,qty,price]]);
+  assert.match(issue(parse("1 x5000")),/identificar/);
+  assert.match(issue(parse("6 bidones 20 Lts 20 arrendadas x 1700")),/Arriendo/);
+  assert.match(issue(parse("12x900\n3600")),/difiere/);
+  assert.equal(read("Slaimos\n121 Lts20"),undefined);
+});
+test("direcciones, sucursales e historial sin elegir entre dos ubicaciones",()=>{
+  for(const [name,address] of [["Victoria 1472 casa 9","Victoria 1472 casa 9"],["557 san isidro","san isidro"],["Paisa san diego","san diego"],["24 siete carmen","carmen"],["A7 Curicó","Curicó"]]){
+    const row=read(name+"\n2x1000");
+    assert.equal(issue(row),"");
+    assert.ok(row.address.includes(address));
+  }
+  const load = addresses=>mergeChats([{name:"a.txt",text:head+"Barbería Didier\n1x2000"}],catalog,[],addresses.map(address=>({customer_name:"Barbería Didier",address}))).rows[0];
+  assert.equal(load(["Carmen 21"]).address,"Carmen 21");
+  assert.equal(load(["Carmen 21","Carmen 22"]).address,"");
+});

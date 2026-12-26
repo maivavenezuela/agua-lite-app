@@ -77,7 +77,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [], onImpo
       })));
       const file = files[0], content = chats[0].text;
       if (/\.txt$/i.test(file.name) || /^\s*\[\d{1,2}\/\d{1,2}\/\d{2,4},/m.test(content)) {
-        const {rows,expenses,review} = mergeChats(chats,products,routes);
+        const {rows,expenses,review} = mergeChats(chats,products,routes,sales);
         setRows(rows); setExtras({expenses,review}); setFileName(files.map(f=>f.name).join(", "));
         return;
       }
