@@ -295,3 +295,484 @@ button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.
 .truck-inventory>div{display:flex;justify-content:space-between;gap:12px;font-size:.82rem;color:var(--muted,#64748b)}
 .truck-inventory>div strong{color:var(--foreground,#0f172a);font-variant-numeric:tabular-nums}
 .truck-inventory>small{font-size:.78rem;color:var(--muted,#64748b)}
+
+/* Agua Lite · Capa visual compartida */
+:root {
+  --agua-bg: #f8fafc;
+  --border: #dce6ef;
+  --muted: #526880;
+  --shadow: 0 2px 4px #123e5d04, 0 5px 16px #123e5d05;
+  --drop: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2036%2044%22%3E%3Cpath%20fill%3D%22%230284C7%22%20d%3D%22M18%200C13%208%201%2018%201%2027a17%2017%200%200%200%2034%200C35%2018%2023%208%2018%200Z%22%2F%3E%3Cpath%20fill%3D%22%2306C7D7%22%20d%3D%22M1%2027Q9%2020%2018%2026T35%2026A17%2017%200%200%201%201%2027%22%2F%3E%3Cpath%20stroke%3D%22white%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%20d%3D%22M8%2025q1-4%205-9%22%2F%3E%3C%2Fsvg%3E");
+  --i-home: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203h7v8H3zM14%203h7v5h-7zM3%2015h7v6H3zM14%2012h7v9h-7z%22%2F%3E%3C%2Fsvg%3E");
+  --i-orders: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%205H5a1%201%200%200%200-1%201v14q0%202%202%202h12q2%200%202-2V6q0-1-1-1h-4M9%203h6v4H9zM8%2012h8M8%2016h6%22%2F%3E%3C%2Fsvg%3E");
+  --i-users: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M15%2021v-2a5%205%200%200%200-5-5H7a5%205%200%200%200-5%205v2M12.5%207a4%204%200%201%201-8%200%204%204%200%201%201%208%200M16%204a4%204%200%200%201%200%207.5M18%2015a5%205%200%200%201%204%205v1%22%2F%3E%3C%2Fsvg%3E");
+  --i-truck: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M2%2017V5h12v12H9m-7%200h2m10-9h4l4%205v4h-2m-4%200h-2M9%2018a2.5%202.5%200%201%201-5%200%202.5%202.5%200%201%201%205%200m11%200a2.5%202.5%200%201%201-5%200%202.5%202.5%200%201%201%205%200M14%2013h8%22%2F%3E%3C%2Fsvg%3E");
+  --i-box: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202%203%207v10l9%205%209-5V7L12%202M3%207l9%205%209-5M12%2012v10M7.5%204.5l9%205%22%2F%3E%3C%2Fsvg%3E");
+  --i-wallet: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M20%208H5a2%202%200%200%201%200-4h13v4m2%200v4h-4a2%202%200%200%200%200%204h4v4H5a2%202%200%200%201-2-2V6m17%206h1v4h-1%22%2F%3E%3C%2Fsvg%3E");
+  --i-road: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%206a3%203%200%201%201-6%200%203%203%200%201%201%206%200M22%2018a3%203%200%201%201-6%200%203%203%200%201%201%206%200M8%206h9a3%203%200%200%201%200%206H7a3%203%200%200%200%200%206h9%22%2F%3E%3C%2Fsvg%3E");
+  --i-sales: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%202h14v20l-3-2-4%202-4-2-3%202ZM9%207h6m-6%204h6m-6%204h3%22%2F%3E%3C%2Fsvg%3E");
+  --i-tag: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%203h9l10%2010-9%209L3%2012V3ZM9%208a1%201%200%201%201-2%200%201%201%200%201%201%202%200%22%2F%3E%3C%2Fsvg%3E");
+  --i-refresh: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M20%2010A8%208%200%200%200%205%207L3%2010m0-6v6h6M4%2014a8%208%200%200%200%2015%203l2-3m0%206v-6h-6%22%2F%3E%3C%2Fsvg%3E");
+  --i-exit: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%203H4v18h6m-1-9h13m-5-5%205%205-5%205%22%2F%3E%3C%2Fsvg%3E");
+  --i-check: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M21%2012a9%209%200%201%201-18%200%209%209%200%201%201%2018%200M8%2012l3%203%205-6%22%2F%3E%3C%2Fsvg%3E");
+  --i-chat: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2021l1.5-5a9%209%200%201%201%203.4%203.4L3%2021ZM8%209h8m-8%205h5%22%2F%3E%3C%2Fsvg%3E");
+  --i-clock: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M21%2012a9%209%200%201%201-18%200%209%209%200%201%201%2018%200M12%207v5l3%202%22%2F%3E%3C%2Fsvg%3E");
+  --i-mail: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%205h18v14H3zM3%206l9%207%209-7%22%2F%3E%3C%2Fsvg%3E");
+  --i-lock: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%2010h14v11H5zM8%2010V7a4%204%200%200%201%208%200v3m-4%205v2%22%2F%3E%3C%2Fsvg%3E");
+}
+body {
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+h1,h2,h3,h4 {font-weight: 720; line-height: 1.24; letter-spacing: -.025em}
+button, a, summary {touch-action: manipulation}
+button {transition: color .15s, background-color .15s, border-color .15s, box-shadow .15s}
+:focus-visible {outline: 3px solid #0284c7; outline-offset: 3px}
+::selection {background: #b6eafa; color: #0f172a}
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.1;
+  letter-spacing: -.065em;
+  color: #102f4e;
+  font-weight: 850;
+}
+.brand-mark::before {content: ""; width: 31px; height: 39px; background: var(--drop) center/contain no-repeat; margin-right: 9px}
+.brand-mark span {color: var(--agua-blue); font-weight: 550}
+.eyebrow {letter-spacing: .14em; color: #036a9f; font-size: 10.5px}
+.muted,.tiny-note,.cell-sub,.footer-note,.driver-footer,.truck-card p,.truck-stats small,.panel-heading p,.truck-row small,.price-row small {color: var(--muted)}
+.tiny-note,.cell-sub,.footer-note,.driver-footer {font-size: 12px}
+.screen-center,.driver-loading {align-content: center; gap: 16px; background: #f4faff}
+.loader {width: 38px; height: 38px; border-width: 4px}
+.alert {background: #eff9ff; border: 1px solid #bae6fd; color: #075985; padding: 14px 16px; border-radius: 12px; font-size: 14px; overflow-wrap: anywhere}
+.alert.error {border-left: 4px solid var(--agua-red)}
+.alert.success {border-left: 4px solid var(--agua-green)}
+.empty-state,.product-cart-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 26px 14px;
+  border: 1px dashed #cbdbe7;
+  border-radius: 12px;
+  background: #f8fbfe;
+  color: var(--muted);
+  font-size: 13px;
+}
+.empty-state::before,.nav-item span,.truck-icon::before,.kpi::before,
+.welcome-row button::before,.account-signout::before,.route-sales-admin > section:first-child h3::before {
+  content: "";
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+}
+.empty-state::before {--icon: var(--i-orders); color: #5a8da9; width: 28px; height: 28px; margin-bottom: 10px}
+
+/* Acceso */
+.auth-shell {
+  padding: clamp(24px, 5vw, 80px);
+  background: radial-gradient(ellipse at 19% 15%, #e2faff, transparent 60%), #eef6fc;
+  grid-template-columns: minmax(0, 560px) minmax(430px,500px);
+  justify-content: center;
+  align-content: center;
+  gap: 0;
+}
+.auth-shell::before {
+  content: "";
+  align-self: stretch;
+  width: 100%;
+  border-radius: 26px 0 0 26px;
+  background: url("/cordillera.svg") center bottom/auto 63% no-repeat,
+    radial-gradient(ellipse at 85% 0%, #ffffffa6, transparent 64%),
+    linear-gradient(170deg,#80d9f4 0%,#d6f7ff 59%,#8bd2e7);
+}
+.auth-card,.notice-card {border: 1px solid var(--border); box-shadow: 0 18px 60px #123e5d0c; padding: clamp(26px,3vw,48px)}
+.auth-card {width: 100%; border: none; border-radius: 0 26px 26px 0}
+.auth-card .eyebrow {margin: 30px 0 8px}
+.auth-card h1 {font-size: clamp(25px,2.2vw,32px)}
+.auth-card .tiny-note {border-top: 1px solid #e6eef6; padding-top: 16px; margin-top: 18px}
+.auth-card .text-button {font-size: 13px; width: 100%; padding: 8px; margin-top: 10px}
+.auth-card .form-stack input:is([type=email],[type=password]) {
+  padding-left: 44px;
+  background: white var(--field-icon) 15px center / 18px no-repeat;
+}
+.auth-card input[type=email] {--field-icon: var(--i-mail)}
+.auth-card input[type=password] {--field-icon: var(--i-lock)}
+.auth-card .primary-button {margin-top: 5px; min-height: 49px; font-size: 15px}
+@media(max-width:900px){
+  .auth-shell {grid-template-columns: minmax(0,480px); padding: 20px}
+  .auth-shell::before {height: clamp(90px,17svh,160px); border-radius: 22px 22px 0 0; background-size: cover; background-position: center 69%}
+  .auth-card {border-radius: 0 0 22px 22px; padding: 24px}
+  .auth-card .eyebrow {margin-top: 16px}
+}
+
+/* Navegación */
+.sidebar {width: 232px; padding: 28px 16px 18px; background: #fff; color: var(--agua-ink); border-right: 1px solid var(--border)}
+.sidebar .brand-mark {color: #102f4e; font-size: 26px; padding: 0 10px}
+.sidebar .brand-mark span {color: var(--agua-blue)}
+.side-caption {font-size: 9.5px; color: #557185; letter-spacing: .14em; margin: 10px 0 26px; padding: 0 10px}
+.sidebar nav {gap: 5px}
+.nav-item {color: #405772; font-weight: 600; font-size: 14px; padding: 13px; min-height: 46px; line-height: 1.3}
+.nav-item span {font-size: 0}
+.nav-item:nth-child(1) {--icon: var(--i-home)}
+.nav-item:nth-child(2) {--icon: var(--i-orders)}
+.nav-item:nth-child(3) {--icon: var(--i-users)}
+.nav-item:nth-child(4) {--icon: var(--i-truck)}
+.nav-item:nth-child(5) {--icon: var(--i-box)}
+.nav-item:nth-child(6) {--icon: var(--i-wallet)}
+.nav-item:nth-child(7) {--icon: var(--i-road)}
+.nav-item:nth-child(8) {--icon: var(--i-sales)}
+.nav-item:nth-child(9) {--icon: var(--i-tag)}
+.nav-item:hover {color: #075985; background: #f0f9ff}
+.nav-item.active {color: #0369a1; background: #e2f4ff; font-weight: 750; box-shadow: inset 3px 0 var(--agua-blue)}
+.sidebar-bottom {color: var(--muted); font-size: 12px; border-top: 1px solid #e2e8f0; padding: 15px 12px 0}
+.sidebar-bottom button {color: #0369a1; font-size: 13px; font-weight: 650; padding: 8px}
+@media(min-width:681px){
+  .sidebar {position: sticky; top: 0; height: 100dvh; overflow-y: auto; scrollbar-width: thin}
+}
+.main-area {padding: 24px clamp(20px,3vw,44px) 32px}
+.topbar {padding-bottom: 20px; margin-bottom: 22px; gap: 14px}
+.topbar h1 {font-size: clamp(26px,2.1vw,33px); font-weight: 750}
+.user-chip {gap: 11px}
+.avatar {width: 42px; height: 42px; color: #0369a1; border: 1px solid #c4e8fb; background: #e4f6ff; font-size: 16px}
+.account-identity {grid-template-columns: auto auto; align-items: center; column-gap: 9px; row-gap: 1px}
+.account-identity strong {font-size: 14px; max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.account-identity span {font-size: 12px; grid-column: 1/-1; grid-row: 2}
+.account-identity b {font-size: 10px; color: #075985; background: #e0f2fe; padding: 3px 8px; letter-spacing: 0}
+.account-signout,.driver-logout {border-color: #d6e0eb; color: #425770; padding: 10px 12px; font-size: 12px; display: inline-flex; align-items: center; gap: 8px; line-height: 1.3}
+.account-signout::before {--icon: var(--i-exit); width: 16px; height: 16px}
+.account-signout:hover,.driver-logout:hover {background: #fff1f2; border-color: #fecdd3; color: #be123c}
+
+/* Resumen */
+.welcome-row {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 173px;
+  padding: 22px 45% 22px 26px;
+  border-radius: 18px;
+  border: 1px solid #cce7f6;
+  background: linear-gradient(90deg,#e4f6ff 0%,#e4f6ff 49%,transparent 69%),
+    url("/cordillera.svg") right 65%/53% auto no-repeat,linear-gradient(#a6e5fa,#ecfcff);
+}
+.welcome-row h2 {color: #073e60; font-size: 24px; margin-bottom: 6px}
+.welcome-row p {font-size: 14px; color: #345c78}
+.welcome-row button {display: flex; align-items: center; gap: 8px; background: white; box-shadow: var(--shadow)}
+.welcome-row button::before {--icon: var(--i-refresh); width: 16px; height: 16px}
+.kpi-grid,.content-grid,.pricing-page,.stack-column {gap: 18px}
+.kpi-grid,.content-grid,.welcome-row {margin-bottom: 20px}
+.kpi,.panel,.driver-panel,.driver-home-progress,.driver-stats article {
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.kpi {
+  --tone: #0369a1;
+  --tint: #e0f2fe;
+  --icon: var(--i-wallet);
+  position: relative;
+  min-width: 0;
+  padding: 18px 20px;
+  overflow-wrap: anywhere;
+}
+.kpi:nth-child(2) {--tone: #007e92; --tint: #d9f9fc; --icon: var(--i-check)}
+.kpi:nth-child(3) {--tone: #b45309; --tint: #fff3d8; --icon: var(--i-clock)}
+.kpi:nth-child(4) {--tone: #a84252; --tint: #ffebef}
+.welcome-row + .kpi-grid .kpi:first-child {--icon: var(--i-users)}
+.welcome-row + .kpi-grid .kpi:nth-child(2) {--icon: var(--i-orders)}
+.welcome-row + .kpi-grid .kpi:nth-child(3) {--icon: var(--i-sales); --tone: #047857; --tint: #dcfaef}
+.route-sales-admin section .kpi-grid .kpi:nth-child(2) {--icon: var(--i-road)}
+.route-sales-admin section .kpi-grid .kpi:nth-child(3) {--icon: var(--i-check); --tone: #047857; --tint: #dcfaef}
+.route-sales-admin section .kpi-grid .kpi:nth-child(4) {--icon: var(--i-clock)}
+.kpi::before,.kpi::after {position: absolute; top: 16px; right: 16px; width: 34px; height: 34px}
+.kpi::after {content: ""; background: var(--tint); border-radius: 11px}
+.kpi::before {color: var(--tone); mask-size: 19px; z-index: 1}
+.kpi span {color: #425770; padding-right: 36px; font-size: 13px; font-weight: 600; min-height: 28px; line-height: 1.3; display: flex; align-items: center}
+.kpi strong {font-size: clamp(24px,2.1vw,32px); font-weight: 720; letter-spacing: -.04em; line-height: 1.15; margin: 12px 0 6px}
+.kpi small {font-size: 12px; color: var(--muted)}
+.panel {padding: clamp(17px,1.6vw,24px)}
+.panel-heading,.driver-section-head {flex-wrap: wrap; gap: 10px}
+.panel-heading > div:first-child {flex: 1 1 180px; min-width: 0}
+.panel-heading h3,.truck-card h3,.route-sale-card-head h4,.driver-section-head h2 {font-size: 17px; font-weight: 710}
+.panel-heading p,.driver-section-head p,.truck-card p {font-size: 13px; line-height: 1.5}
+.panel-heading h3 {margin-bottom: 4px}
+.table-wrap {scrollbar-width: thin; scrollbar-color: #adc5d8 transparent}
+th {background: #f2f7fb; color: #51687d; font-size: 10.5px; font-weight: 700; letter-spacing: .075em; padding: 12px}
+th:first-child {border-radius: 9px 0 0 9px}
+th:last-child {border-radius: 0 9px 9px 0}
+td {font-size: 13px; padding: 14px 12px; border-bottom-color: #eaf0f5; color: #3d5469}
+td b,.truck-row b,.price-row b {font-weight: 650; font-size: 13px}
+td .cell-sub,.truck-row small,.truck-stats small,.price-row small {font-size: 11.5px}
+tr:last-child td,.truck-row:last-child {border-bottom: none}
+tbody tr:hover {background: #f8fbff}
+.status,.pricing-state,.driver-stop-status,.driver-route-state,.driver-route-active {font-size: 11px; font-weight: 650; letter-spacing: 0; line-height: 1.35}
+.status {display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px}
+.status::before {content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor}
+.status:is(.available,.delivered,.entregado),.pricing-state.active {background: #e2f9f0; color: #047857}
+.status:is(.on_route,.assigned,.loading,.planned) {background: #e3f4ff; color: #0369a1}
+.status:is(.pending,.partially_delivered,.maintenance) {background: #fff4d9; color: #92400e}
+.status:is(.cancelled,.not_delivered) {background: #feecee; color: #b91c1c}
+.truck-row {padding: 16px 0; gap: 11px}
+.truck-icon {width: 39px; height: 39px; font-size: 0; background: #edf7ff; flex-shrink: 0; color: #0277ae}
+.truck-icon::before {--icon: var(--i-truck); width: 22px; height: 22px}
+.truck-row div {min-width: 0; gap: 2px; overflow-wrap: anywhere}
+.truck-card,.route-sale-card {border-radius: 14px; border-color: var(--border)}
+.inventory-grid {gap: 16px}
+.inventory-grid div {position: relative; display: flex; flex-direction: column; gap: 2px; padding: 14px 20px; background: #f4f9fc}
+.inventory-grid b {font-size: 24px; letter-spacing: -.03em}
+.inventory-grid small {font-size: 13px; color: var(--muted)}
+.inventory-grid span {position: absolute; top: 18px; right: 20px; font-size: 0; width: 25px; height: 25px; background: #578eaa; mask: var(--i-box) center/contain no-repeat}
+.inventory-grid div:last-child span {mask-image: var(--i-truck)}
+.content-grid:has(> .plant-stock-entry-panel) {grid-template-columns: repeat(2,minmax(0,1fr))}
+.content-grid > .plant-stock-entry-panel {grid-column: auto; border-color: #b4dbf5}
+.content-grid:has(> .plant-stock-entry-panel) > :last-child {grid-column: 1/-1}
+
+/* Formularios, ventas y reparto */
+.primary-button,.secondary-button,.cart-remove {min-height: 44px; border-radius: 10px; font-size: 13px; font-weight: 680; line-height: 1.35; padding: 11px 15px}
+.primary-button {background: #027ab9; box-shadow: 0 2px 4px #0284c721}
+.primary-button:hover:not(:disabled) {background: #02699f; box-shadow: 0 3px 8px #0284c72b}
+.secondary-button {border: 1px solid #cde7f6; background: #eef9ff; color: #065e90}
+.secondary-button:hover:not(:disabled) {background: #dff3fd; border-color: #a3ddf5}
+.primary-button:active,.secondary-button:active {box-shadow: none}
+button:disabled {opacity: .65}
+.text-button,.link-button {color: #0369a1}
+.danger-link {color: #be123c}
+:where(.form-stack,.driver-form,.driver-debt-form,.route-sales-admin,.pricing-page,.route-form-grid,.product-cart,.driver-panel,.quick-sale-line,.route-sales-list,.route-sale-card,.panel,.stack-column,.content-grid,.pricing-layout,.pricing-toolbar,.driver-account) > * {min-width: 0}
+.app-shell :is(label,.product-cart-head p,.pricing-list-card small,.pricing-row-actions button,.pricing-actions button,.route-order-option small),
+.driver-shell :is(label,.driver-hint,.driver-cash-summary span,.driver-home-stats article small,.driver-stop-main small,.quick-sale-total span,.driver-contact small,.driver-debt-form p),
+.auth-card label {font-size: 13px; line-height: 1.45}
+.app-shell label,.auth-card label,.driver-shell label {color: #354963; font-weight: 600; min-width: 0}
+:is(.app-shell,.driver-shell,.auth-card) :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #cddae6;
+  padding: 10px 12px;
+  border-radius: 10px;
+  min-height: 45px;
+  font-size: 14px;
+  font-weight: 450;
+  color: #0f172a;
+  background-color: white;
+  transition: border-color .15s, box-shadow .15s;
+}
+:is(.app-shell,.driver-shell,.auth-card) :is(input,textarea,select):focus {
+  outline: 0;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px #0284c71f;
+}
+.auth-card .form-stack input:is([type=email],[type=password]) {padding-left: 44px}
+:is(input,textarea)::placeholder {color: #6a7d90; opacity: 1}
+:is(.app-shell,.driver-shell) input[type=checkbox] {width: 19px; height: 19px; accent-color: #0284c7; flex-shrink: 0; vertical-align: middle}
+.form-stack {margin-top: 16px; gap: 17px}
+.product-cart {padding: 14px; border-radius: 12px; background: #f5faff}
+.product-cart-line {grid-template-columns: minmax(0,1fr) minmax(80px,.35fr)}
+.product-cart-line .cart-remove {justify-self: start; padding: 8px 12px}
+.product-cart-head {flex-wrap: wrap}
+.product-cart-head h4,.pricing-list-card b,.driver-stop-main b,.driver-item-row b,.driver-container-row>b,.driver-form h3,.driver-debt-form h3 {font-size: 14px}
+.pricing-list-card {padding: 14px}
+.pricing-list-card.selected {box-shadow: inset 3px 0 #0284c7}
+.route-sales-admin > section:first-child h3 {display: flex; align-items: center; gap: 9px}
+.route-sales-admin > section:first-child h3::before {--icon: var(--i-chat); width: 23px; height: 23px; color: #008361}
+.route-sales-admin .form-stack input[type=file] {background: #f5fbff; padding: 17px; border: 1.5px dashed #87bad7; color: var(--muted); cursor: pointer}
+input[type=file]::file-selector-button {background: #fff; color: #075985; font-weight: 650; border: 1px solid #c0dcec; padding: 10px 14px; border-radius: 9px; margin-right: 14px; cursor: pointer}
+.route-sales-admin :is(.kpi-grid,.panel:first-child) {margin-bottom: 0 !important}
+.route-sales-admin section section,.route-sales-admin details,.route-sales-admin details > div {min-width: 0; overflow-wrap: anywhere}
+.route-sales-admin summary {font-size: 14px; color: #164e63; line-height: 1.5; min-height: 34px}
+.route-sales-admin details[open] > summary {padding-bottom: 12px; border-bottom: 1px solid var(--border)}
+.route-sales-admin details label {display: grid; gap: 6px}
+.route-sales-admin details label:has([type=checkbox]) {display: flex; align-items: center; margin-top: 14px; gap: 9px}
+.route-sales-admin details :is(button,input,select) {max-width: 100%}
+.route-sales-admin input[readonly] {background: #f1f5f9; color: var(--muted)}
+.route-sales-filters {gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr))}
+.route-sale-card {padding: 19px}
+.route-sale-card-head p,.route-sale-meta,.route-sale-payment small,.route-sale-notes,.route-sale-balances small,.driver-shell .driver-stock-grid span {font-size: 12px; color: var(--muted)}
+.route-sale-meta {gap: 6px 18px}
+.route-sale-notes {white-space: pre-line; overflow-wrap: anywhere}
+.route-sale-card-head > strong {font-size: 21px}
+.route-sale-items > div,.route-sale-payment b,.route-sale-balances b {font-size: 14px}
+.route-sale-payment button {font-size: 13px; white-space: normal}
+.route-sale-balances > div {padding: 12px; overflow-wrap: anywhere}
+.route-sale-balances > div:first-child {background: #ecfdf5; color: #047857}
+.route-sale-balances > div:nth-child(2) {background: #fffbeb; color: #92400e}
+.route-sale-balances > div:last-child {background: #f0f9ff; color: #075985}
+.driver-shell {max-width: 1040px}
+.driver-account-details strong,.driver-account-details span {font-size: 12px}
+.driver-home-hero {background: linear-gradient(115deg,#0e3a5c,#026799 65%,#067b91); padding: 24px}
+.driver-home-meta span,.driver-quick-links a,.driver-start-button,.driver-home-copy>p:not(.eyebrow) {font-size: 13px}
+.driver-quick-links a,.driver-actions a,.driver-logout {min-height: 44px}
+.driver-quick-links a {background: #fff; border-color: #cee4f3; color: #075985; font-weight: 650}
+.driver-home-stats span,.driver-home-stats article small,.driver-hint,.driver-contact small {color: var(--muted)}
+.driver-home-stats article {min-width: 0; overflow-wrap: anywhere}
+.driver-home-stats span,.driver-home-progress>div:first-child,.driver-contact span,.driver-item-row small {font-size: 12px}
+.driver-panel {padding: 22px}
+.driver-submit {min-height: 52px; font-size: 16px}
+.driver-form,.driver-debt-form {gap: 16px}
+.driver-section-head {align-items: center}
+.quick-sale-line {border-radius: 12px; padding: 12px; background: #f5f9fc}
+.quick-sale-total {padding: 15px; border-radius: 12px; background: #eff8ff}
+.driver-item-row,.driver-stop,.quick-sale-total,.driver-cash-summary {overflow-wrap: anywhere}
+@media(min-width:1001px){
+  .content-grid {grid-template-columns: minmax(340px,1fr) minmax(0,1.65fr)}
+  .content-grid:not(:has(.plant-stock-entry-panel)):has(.product-cart) {grid-template-columns: minmax(360px,1fr) minmax(0,1.25fr)}
+}
+@media(max-width:1160px){
+  .kpi-grid {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .account-identity {display: flex; flex-direction: column; align-items: flex-start}
+  .account-identity b {max-width: 185px}
+}
+@media(max-width:1000px){
+  .sidebar {width: 194px; padding: 20px 10px}
+  .sidebar .brand-mark {font-size: 23px}
+  .side-caption {font-size: 8.5px}
+  .nav-item {padding: 11px 10px; gap: 9px; font-size: 13px}
+  .main-area {padding: 20px}
+  .content-grid:has(> .plant-stock-entry-panel) {grid-template-columns: minmax(0,1fr)}
+  .welcome-row {padding: 18px 43% 18px 20px; background-size: auto,53% auto,auto}
+  .topbar {flex-wrap: wrap}
+  .account-area {flex-wrap: wrap; gap: 8px}
+  .route-sales-filters {grid-template-columns: 1fr}
+  .route-sales-admin :is(details,.route-sale-card) div[style*="minmax(180px"],.route-sales-admin .route-sale-card div[style*="minmax(150px"] {grid-template-columns: repeat(2,minmax(0,1fr)) !important}
+  .route-sales-admin div[style*="minmax("] > label:first-child:has(select) {grid-column: 1/-1}
+}
+
+@media(max-width:680px){
+  html {scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom))}
+  .app-shell {padding-bottom: calc(78px + env(safe-area-inset-bottom))}
+  .sidebar {
+    width: 100%;
+    height: calc(72px + env(safe-area-inset-bottom));
+    padding: 5px 0 env(safe-area-inset-bottom);
+    border: 0;
+    border-top: 1px solid #d8e5ee;
+    box-shadow: 0 -4px 20px #144f740c;
+  }
+  .sidebar nav {justify-content: flex-start; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #ceebfa transparent; padding: 0 7px; gap: 3px}
+  .nav-item {flex: 1 0 auto; gap: 5px; font-size: 11px; padding: 6px 10px; min-width: 73px; white-space: nowrap; scroll-snap-align: center}
+  .nav-item.active {box-shadow: inset 0 3px var(--agua-blue)}
+  .main-area {padding: 16px 14px}
+  .topbar {display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin-bottom: 14px; padding-bottom: 14px}
+  .topbar h1 {font-size: 24px}
+  .topbar .eyebrow {font-size: 9px}
+  .account-area {justify-content: space-between; flex-wrap: nowrap; gap: 6px}
+  .account-identity {display: grid; grid-template-columns: minmax(0,1fr)}
+  .account-identity strong,.account-identity span {max-width: 100%; font-size: 12px}
+  .account-identity b {display: none}
+  .user-chip {min-width: 0; gap: 8px}
+  .account-signout,.driver-logout {padding: 9px; gap: 5px; font-size: 11px; min-height: 42px}
+  .welcome-row {
+    min-height: 152px;
+    padding: 15px 42% 15px 16px;
+    gap: 11px;
+    background-image: linear-gradient(90deg,#e4f6ff 0%,#e4f6ff 42%,transparent 64%),url("/cordillera.svg"),linear-gradient(#a9e4fb,#e7faff);
+    background-size: auto,56% auto,auto;
+    background-position: center,right bottom,center;
+  }
+  .welcome-row h2 {font-size: 19px}
+  .welcome-row p {font-size: 12px; line-height: 1.4}
+  .welcome-row button {font-size: 12px; padding: 9px 12px; gap: 6px}
+  .kpi-grid,.content-grid,.pricing-page,.stack-column {gap: 11px}
+  .kpi-grid,.content-grid,.welcome-row {margin-bottom: 13px}
+  .kpi {padding: 14px 12px; border-radius: 13px; display: flex; flex-direction: column}
+  .kpi span {font-size: 12px; min-height: 32px; padding-right: 28px}
+  .kpi::before,.kpi::after {width: 26px; height: 26px; top: 14px; right: 10px; border-radius: 8px}
+  .kpi::before {mask-size: 16px}
+  .kpi strong {font-size: clamp(17px,5.5vw,24px); margin: 9px 0 4px}
+  .kpi small {font-size: 11px; line-height: 1.4}
+  .panel,.driver-panel {padding: 16px; border-radius: 14px}
+  .panel-heading {margin-bottom: 14px}
+  .panel-heading h3,.driver-section-head h2 {font-size: 16px}
+  .panel-heading p,.driver-section-head p {font-size: 12px}
+  .truck-row {gap: 8px; flex-wrap: wrap; padding: 14px 0}
+  .truck-row b {font-size: 12px}
+  .truck-row small {font-size: 10.5px}
+  .truck-icon {width: 32px; height: 32px}
+  .status {padding: 5px 7px; font-size: 10px}
+  .inventory-grid {grid-template-columns: minmax(0,1fr); gap: 7px}
+  .inventory-grid div {display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 12px 12px 12px 46px}
+  .inventory-grid b {grid-column: 2; font-size: 20px}
+  .inventory-grid small {grid-row: 1; font-size: 12px}
+  .inventory-grid span {left: 13px; top: calc(50% - 11px); width: 22px; height: 22px}
+  th,td {padding: 11px 9px}
+  .footer-note {font-size: 11px; line-height: 1.6}
+  .route-sales-admin .route-sale-card {padding: 13px}
+  .route-sale-balances>div,.quick-sale-total>div {display: flex; justify-content: space-between; gap: 8px; align-items: center}
+  .route-sale-balances>div {padding: 9px}
+  .route-sales-admin :is(details,.route-sale-card) div[style*="minmax("] {grid-template-columns: minmax(0,1fr) !important}
+  .route-sales-admin section section {padding: 10px !important}
+  .route-sales-admin summary {font-size: 13px}
+  .route-sales-admin details summary span {margin-left: 0 !important}
+  .route-sales-admin .form-stack input[type=file] {padding: 10px; font-size: 13px}
+  .route-sales-admin .primary-button {width: 100%}
+  .route-sales-admin .kpi {padding: 11px}
+  .route-sales-admin .kpi span {padding-right: 0}
+  .route-sales-admin .kpi::before,.route-sales-admin .kpi::after {display: none}
+  .product-cart-line {grid-template-columns: minmax(0,1fr)}
+  :is(.app-shell,.driver-shell,.auth-card) :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-size: 16px; min-height: 46px}
+  .driver-shell {padding: 16px 12px 26px}
+  .driver-top,.driver-account {flex-wrap: wrap; gap: 10px}
+  .driver-top .brand-mark {font-size: 21px}
+  .driver-account {justify-content: space-between; flex: 1 1 100%}
+  .driver-account-details {min-width: 0}
+  .driver-home-hero {padding: 18px; border-radius: 16px}
+  .driver-home-copy h1 {font-size: 22px}
+  .driver-home-meta span,.driver-home-copy>p:not(.eyebrow) {font-size: 12px}
+  .driver-quick-links a {font-size: 12px; min-height: 48px}
+  .driver-home-stats {gap: 7px}
+  .driver-home-stats article {padding: 9px; border-radius: 12px}
+  .driver-home-stats article strong {font-size: 22px}
+  .driver-shell .driver-home-stats article small,.driver-home-stats article span {font-size: 11px}
+  .driver-section-head .primary-button,.driver-section-head .secondary-button {font-size: 13px}
+  .quick-sale-line {padding: 10px; gap: 10px}
+  .quick-sale-two,.route-form-grid,.driver-payment-row {grid-template-columns: minmax(0,1fr)}
+  .driver-quick-links,.quick-sale-line,.driver-container-row,.driver-item-row {grid-template-columns: repeat(2,minmax(0,1fr))}
+}
+@media(max-width:365px){
+  .kpi::before,.kpi::after {display: none}
+  .kpi span {padding-right: 0}
+  .welcome-row {padding: 13px 38% 13px 12px; background-position: center,right -30px bottom,center; background-size: auto,auto 60%,auto}
+  .auth-shell {padding: 12px}
+  .auth-card {padding: 20px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .welcome-row,.panel,.driver-panel,.auth-card {animation: agua-enter .2s ease-out}
+  @keyframes agua-enter {from {opacity: .5; transform: translateY(3px)} to {opacity: 1; transform: translateY(0)}}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after {transition: none !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important}
+}
+
+.driver-route-state {display: inline-flex; align-items: center; justify-content: center}
+.driver-quick-links {grid-template-columns: repeat(5,minmax(0,1fr))}
+.driver-quick-links a span {
+  width: 19px;
+  height: 19px;
+  font-size: 0;
+  background: currentColor;
+  mask: var(--icon) center/contain no-repeat;
+}
+.driver-quick-links a[href="#driver-route"] {--icon: var(--i-road)}
+.driver-quick-links a[href="#driver-delivery"] {--icon: var(--i-box)}
+.driver-quick-links a[href="#quick-route-sale"] {--icon: var(--i-sales); background: #027ab9; border-color: #027ab9; color: white}
+.driver-quick-links a[href="#driver-stock"] {--icon: var(--i-truck)}
+.driver-quick-links a[href="#driver-expenses"] {--icon: var(--i-wallet)}
+@media(max-width:1160px){
+  .welcome-row + .kpi-grid + .content-grid {grid-template-columns: minmax(0,1fr)}
+}
+@media(max-width:680px){
+  .driver-quick-links {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .driver-quick-links a[href="#quick-route-sale"] {grid-column: 1/-1; justify-content: center}
+  .welcome-row p {max-width: 95%}
+  .route-sales-admin .form-stack input[type=file] {padding: 8px; font-size: 12px}
+  input[type=file]::file-selector-button {margin-right: 8px; padding: 10px 8px}
+  .welcome-row + .kpi-grid + .content-grid table {white-space: normal}
+  .welcome-row + .kpi-grid + .content-grid tr {display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; padding: 12px 0; border-bottom: 1px solid #eaf0f5}
+  .welcome-row + .kpi-grid + .content-grid thead {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
+  .welcome-row + .kpi-grid + .content-grid td {border: 0; padding: 0; overflow-wrap: anywhere}
+  .welcome-row + .kpi-grid + .content-grid td:nth-child(3) {grid-area: 1/2; justify-self: end}
+  .welcome-row + .kpi-grid + .content-grid td:last-child {justify-self: end}
+}
