@@ -11,7 +11,7 @@ type EditLine={product_id:string;quantity:string;unit_price:string};
 const supabase=createClient();
 const money=formatCLP;
 
-export default function RouteSalesManagement(){
+export default function RouteSalesManagement({importer=false}:{importer?:boolean}){
  const [sales,setSales]=useState<Row[]>([]);
  const [products,setProducts]=useState<Row[]>([]);
  const [loading,setLoading]=useState(true);
@@ -93,8 +93,8 @@ export default function RouteSalesManagement(){
   finally{setBusyId("");}
  }
  if(loading)return <section className="panel"><div className="empty-state">Cargando historial de ventas de ruta…</div></section>;
+ if(importer) return error ? <div className="alert error">{error}</div> : <WhatsAppOrdersImport sales={sales} products={products as Array<{id:string;name:string;sku:string}>} onImported={load}/>
  return <div className="stack-column route-sales-admin">
-  <WhatsAppOrdersImport sales={sales} products={products as Array<{id:string;name:string;sku:string}>} onImported={load}/>
   {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
   <div className="kpi-grid">
    <article className="kpi"><span>Ventas directas</span><strong>{money(totals.sales)}</strong><small>{sales.length} registros en rutas</small></article>

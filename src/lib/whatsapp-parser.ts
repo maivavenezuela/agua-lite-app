@@ -265,3 +265,28 @@ export function decodeConversation(buffer: ArrayBuffer) {
   try { return new TextDecoder("utf-8",{fatal:true}).decode(buffer); }
   catch { return new TextDecoder("windows-1252").decode(buffer); }
 }
+
+export function mergeChats(files: {name:string; text:string}[], products:Product[], routes:Route[]) {
+  const rows: ImportRow[] = [], expenses:string[] = [], review:string[] = [];
+  const seen = new Set<string>();
+  for (const file of files) {
+    const blocks = parseWhatsAppText(file.text);
+    if (!blocks.length) review.push(file.name + " · Formato de conversación no reconocido");
+    for (const block of blocks) {
+      const text = "[" + block.date.split("-").reverse().join("/") + ", " + block.time + "] " + block.source + ": " + block.message;
+      if (seen.has(text)) {
+        review.push(file.name + " · Copia omitida\n" + text);
+        continue;
+      }
+      seen.add(text);
+      if (/\b(gasolina|bencina|combustible|peajes?|estacionamiento|gastos?|diesel|km|almuerzo)\b/.test(norm(block.message))) {
+        expenses.push(text);
+        continue;
+      }
+      const [order] = parseImportedText(text,products,routes);
+      if (order) rows.push({...order,id:rows.length});
+      else review.push("Mensaje sin venta identificada\n" + text);
+    }
+  }
+  return {rows,expenses,review};
+}

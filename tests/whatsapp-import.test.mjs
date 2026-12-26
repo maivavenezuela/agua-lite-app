@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseImportedText, issue, totalOf, rowKey, savedKeys, seenBefore, TRUCK_ID, decodeConversation } from "../src/lib/whatsapp-parser.ts";
+import { mergeChats, parseImportedText, issue, totalOf, rowKey, savedKeys, seenBefore, TRUCK_ID, decodeConversation } from "../src/lib/whatsapp-parser.ts";
 
 const catalog = ["AG-REC-20","AG-REC-10","AG-DES-10","AG-DES-05","ENV-20","HI-TRA-01","HI-TRA-02","HI-GOU-01"]
   .map(sku => ({sku,id:sku,name:sku}));
@@ -58,4 +58,15 @@ test("un precio agregado no cambia la identidad de una venta previa", () => {
   assert.ok(!seenBefore(keys,{...priced,time:"12:54:27"}));
   assert.ok(!seenBefore(keys,parse("8 Lts20 900")));
   assert.ok(!seenBefore(keys,read("Tienda\nCalle 124\n7 Lts20 900")));
+});
+
+test("une conversaciones, conserva una copia y separa gastos y mensajes sin venta", () => {
+  const text = head + "Tienda\nCalle 123\n2 Lts20 900";
+  const merged = mergeChats([{name:"a.txt",text},{name:"b.txt",text:[
+    text,head+"Gasolina 58740",head+"Salimos 121 Lts20",text.replace("14/12","15/12")
+  ].join("\n")}],catalog,[]);
+  assert.deepEqual(merged.rows.map(r=>r.id),[0,1]);
+  assert.equal(merged.expenses.length,1);
+  assert.equal(merged.review.length,2);
+  assert.match(merged.review[0],/Copia omitida/);
 });

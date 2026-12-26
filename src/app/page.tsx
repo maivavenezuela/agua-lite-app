@@ -5,13 +5,12 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import DriverWorkspace from "@/components/DriverWorkspace";
 import RouteManagement from "@/components/RouteManagement";
-import PricingManagement from "@/components/PricingManagement";
 import RouteSalesManagement from "@/components/RouteSalesManagement";
 import ProductCart, { ProductCartLine } from "@/components/ProductCart";
 import { formatCLP, formatChileDateTime, getChileDateISO } from "@/lib/region";
 
 type Row = Record<string, any>;
-type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario" | "finanzas" | "rutas" | "tarifas" | "ventas-ruta";
+type Tab = "resumen" | "pedidos" | "clientes" | "flota" | "inventario" | "finanzas" | "rutas" | "importador" | "ventas-ruta";
 const supabase = createClient();
 const money = formatCLP;
 const dateTime = formatChileDateTime;
@@ -345,7 +344,7 @@ export default function Home() {
     {id:"resumen",label:"Resumen",icon:"⌂"},{id:"pedidos",label:"Pedidos",icon:"▤"},
     {id:"clientes",label:"Clientes",icon:"♙"},{id:"flota",label:"Flota",icon:"▰"},
     {id:"inventario",label:"Inventario",icon:"▦"},{id:"finanzas",label:"Finanzas",icon:"$"},
-    ...(isAdmin?[{id:"rutas" as Tab,label:"Rutas y equipo",icon:"➤"},{id:"ventas-ruta" as Tab,label:"Ventas de ruta",icon:"↗"},{id:"tarifas" as Tab,label:"Tarifas y precios",icon:"$"}]:[])
+    ...(isAdmin?[{id:"rutas" as Tab,label:"Rutas y equipo",icon:"➤"},{id:"ventas-ruta" as Tab,label:"Ventas de ruta",icon:"↗"},{id:"importador" as Tab,label:"Importador",icon:"⇧"}]:[])
   ];
 
   return <div className="app-shell">
@@ -486,7 +485,7 @@ export default function Home() {
       </div>}
       {tab==="rutas"&&isAdmin&&<RouteManagement/>}
       {tab==="ventas-ruta"&&isAdmin&&<RouteSalesManagement/>}
-      {tab==="tarifas"&&isAdmin&&<PricingManagement/>}
+      {tab==="importador"&&isAdmin&&<RouteSalesManagement importer/>}
       {tab==="finanzas"&&<div className="stack-column">
         {(isAdmin||roles.includes("finance")||roles.includes("driver"))&&<section className="panel"><div className="panel-heading"><div><h3>Registrar gasto</h3><p>Asocia el gasto al negocio o a un camión</p></div></div>
           <form className="form-stack" onSubmit={recordExpense}>

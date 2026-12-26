@@ -9,7 +9,7 @@ import {
 
 import {
   type ImportRow, type ItemDraft, type Product, type Sale, type Route, TRUCK_ID, DRIVER_ID,
-  parseImportedText, parseOrder, norm, dateKey, blankItem, decodeConversation,
+  mergeChats, parseOrder, norm, dateKey, blankItem, decodeConversation,
   consolidate, totalOf, issue, rowKey, savedKeys, seenBefore, messageIdentity,
 } from "@/lib/whatsapp-parser";
 
@@ -64,17 +64,21 @@ export default function WhatsAppOrdersImport({ sales = [], products = [], onImpo
       });
   }, []);
 
+  const [extras,setExtras] = useState<{expenses:string[];review:string[]}>({expenses:[],review:[]});
   async function loadFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]; if (!file) return;
-    setError(""); setNotice(""); setResult(null);
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+    setBusy(true); setError(""); setNotice(""); setResult(null);
+    setExtras({expenses:[],review:[]});
     try {
-      const content = decodeConversation(await file.arrayBuffer()).replace(/^\uFEFF/, "");
+      if (files.length > 1 && files.some(f=>!/\.txt$/i.test(f.name))) throw new Error("Selecciona varios TXT o un solo CSV.");
+      const chats = await Promise.all(files.map(async file=>({
+        name:file.name, text:decodeConversation(await file.arrayBuffer()).replace(/^\uFEFF/, "")
+      })));
+      const file = files[0], content = chats[0].text;
       if (/\.txt$/i.test(file.name) || /^\s*\[\d{1,2}\/\d{1,2}\/\d{2,4},/m.test(content)) {
-        const data = parseImportedText(content, products, routes);
-        if (!data.length) throw new Error("No encontré pedidos reconocibles en esta conversación.");
-        setRows(data); setFileName(file.name);
-        const ready = data.filter(row => !issue(row) && !seenBefore(history,row)).length;
-        setNotice(`Conversación leída: ${ready} pedidos listos para importar automáticamente. ${data.length - ready} quedaron separados por datos faltantes o coincidencias.`);
+        const {rows,expenses,review} = mergeChats(chats,products,routes);
+        setRows(rows); setExtras({expenses,review}); setFileName(files.map(f=>f.name).join(", "));
         return;
       }
       const parsed = parseCsv(content);
@@ -99,7 +103,7 @@ export default function WhatsAppOrdersImport({ sales = [], products = [], onImpo
       setNotice(`CSV cargado: ${detected} ventas tienen productos detectados. Las filas completas se preparan automáticamente y las incompletas quedan separadas.`);
     } catch (e) {
       setRows([]); setFileName(""); setError(e instanceof Error ? e.message : "No se pudo leer el archivo.");
-    } finally { event.target.value = ""; }
+    } finally { setBusy(false); event.target.value = ""; }
   }
 
   const candidateMap = useMemo(() => new Map(rows.map(row => [row.id, findCandidates(row, sales)])), [rows, sales]);
@@ -194,13 +198,29 @@ export default function WhatsAppOrdersImport({ sales = [], products = [], onImpo
     }
   }
 
+  const original = (r:ImportRow) => "[" + r.dateKey.split("-").reverse().join("/") + ", " + r.time + "] " + (r.source || "WhatsApp") + ": " + r.message;
+  const pending = [...extras.review,...rows.filter(r=>reason(r)||!r.approved).map(r=>(reason(r)||"Sin seleccionar")+"\n"+original(r))];
+  function download(name:string, lines:string[]) {
+    const link=document.createElement("a");
+    link.href=URL.createObjectURL(new Blob([lines.join("\n\n")],{type:"text/plain;charset=utf-8"}));
+    link.download=name+".txt";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  }
+
   return <section className="panel" style={{ marginBottom: 18 }}>
-    <div className="panel-heading"><div><h3>Importar pedidos de WhatsApp</h3><p>Sube la conversación completa. Agua Lite reconoce los mensajes desordenados y registra automáticamente los pedidos completos.</p></div>
-      {rows.length > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setRows([]); setFileName(""); setResult(null); }}>Limpiar</button>}
+    <div className="panel-heading"><div><h3>Importar pedidos de WhatsApp</h3><p>Une conversaciones de varios días. Las copias exactas se apartan y los posibles gastos se descargan por separado.</p></div>
+      {fileName && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setRows([]); setExtras({expenses:[],review:[]}); setFileName(""); setResult(null); }}>Limpiar</button>}
     </div>
     <div className="form-stack">
-      <label>Subir conversación de WhatsApp o CSV<input type="file" accept=".txt,.csv,text/plain,text/csv" onChange={loadFile} disabled={busy} /></label>
+      <label>Selecciona uno o varios TXT de WhatsApp o un CSV<input multiple type="file" accept=".txt,.csv,text/plain,text/csv" onChange={loadFile} disabled={busy} /></label>
       {fileName && <p className="tiny-note">Archivo: {fileName} · {rows.length} posibles ventas leídas</p>}
+      {fileName && <div className="form-stack">
+        <span>Descargar mensajes originales · Las ediciones de la pantalla solo se aplican al importar.</span>
+        <div>{[["Pedidos seleccionados",validRows.map(original)],["Revisión y copias",pending],["Posibles gastos",extras.expenses]].map(([name,lines])=>
+          <button key={String(name)} type="button" className="secondary-button" disabled={!lines.length || busy} onClick={()=>download(String(name),lines as string[])}>{name} ({lines.length})</button>)}</div>
+        {pending.length>0 && <details><summary>Ver mensajes apartados y motivos</summary><pre style={{whiteSpace:"pre-wrap"}}>{pending.join("\n\n")}</pre></details>}
+      </div>}
       {error && <div className="alert error">{error}</div>}
       {notice && <div className="alert">{notice}</div>}
       {progress && <div className="alert">{progress}</div>}
